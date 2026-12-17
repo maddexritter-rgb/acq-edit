@@ -30,7 +30,7 @@ class AcqEdit < Formula
       Start with: acq-edit onboard guide
       Open the shown folder in Codex or Claude Code and ask for guided setup.
       Direct setup: acq-edit onboard filmcraft codex
-      Alternatives: premiere / claude. Sign into your selected agent first.
+      For Claude Code use acq-edit onboard filmcraft claude. Only a Deepgram API key is required.
       FilmCraft uses a prebuilt runtime on Apple silicon with macOS 15.7+.
       Rust is needed only for an explicitly selected source build.
       Public source and team assets download without a GitHub account.

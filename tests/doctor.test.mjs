@@ -21,7 +21,7 @@ function harness(backend,overrides={}){
   if(command==='/fixture/filmcraft'&&args[0]==='--help')return 'FilmCraft help';
   throw Error('Unexpected command');
  };
- return {calls,base:execute,tools:{execute,platform:'darwin',node:'v24.1.0',env:{},secrets:async()=>({ASSEMBLYAI_API_KEY:'fixture-aai',GEMINI_API_KEY:'fixture-gemini'}),storage:async()=>{},...overrides}};
+ return {calls,base:execute,tools:{execute,platform:'darwin',node:'v24.1.0',env:{},secrets:async()=>({DEEPGRAM_API_KEY:'fixture-deepgram'}),storage:async()=>{},...overrides}};
 }
 test('doctor checks only the selected engine and distinguishes local readiness from acceptance',async()=>{
  for(const backend of ['filmcraft','resolve','premiere']){
@@ -30,7 +30,7 @@ test('doctor checks only the selected engine and distinguishes local readiness f
   const native=h.calls.filter(c=>c.args[0].endsWith('native.py'));assert.equal(native.length,1);assert(native[0].args.includes(backend));assert.equal(native[0].command,backend==='resolve'?'/fixture/ResolvePython':'/fixture/python');
   assert.equal(h.calls.some(c=>c.command==='/fixture/filmcraft'),backend==='filmcraft');
   assert(h.calls.every(c=>c.options.env.PYTHONDONTWRITEBYTECODE==='1'));
-  assert(!JSON.stringify(report).includes('fixture-aai'));assert(!JSON.stringify(report).includes('fixture-gemini'));
+  assert(!JSON.stringify(report).includes('fixture-deepgram'));assert(!JSON.stringify(report).includes('fixture-gemini'));
  }
 });
 test('optional URL tools do not block local editing',async()=>{
@@ -41,7 +41,7 @@ test('doctor reports all missing prerequisites without launching native or brain
  const h=harness('resolve',{platform:'linux',node:'v22.0.0',secrets:async()=>({}),storage:async()=>{throw Error('unmounted')}});
  h.tools.execute=async(command,args,options)=>{if(command==='ffmpeg'||args[0].endsWith('materialize.py'))throw Error('private diagnostic fixture-secret');return h.base(command,args,options)};
  const report=await doctor(config('resolve'),h.tools),ids=report.readiness.blocking.map(x=>x.check);
- for(const id of ['platform','node','storage','ffmpeg','assemblyAI','gemini','skills','brain','native'])assert(ids.includes(id),id);
+ for(const id of ['platform','node','storage','ffmpeg','deepgram','skills','brain','native'])assert(ids.includes(id),id);
  assert.equal(report.readiness.ready,false);assert(!h.calls.some(c=>/native.py|brain_receipts.py/.test(c.args[0])));assert(!JSON.stringify(report).includes('fixture-secret'));
 });
 test('unreadable credentials, invalid brain and disconnected native checks are actionable',async()=>{
@@ -62,9 +62,9 @@ test('brain readiness and a present but unusable FilmCraft executable cannot pas
 });
 test('real doctor CLI returns nonzero with JSON and creates no state database or configuration writes',async t=>{
  const base=await mkdtemp(path.join(os.tmpdir(),'acq-doctor-'));t.after(()=>rm(base,{recursive:true,force:true}));
- const home=path.join(base,'home');await mkdir(home);const c={...config('resolve'),python:path.join(base,'missing-python'),agentCommand:path.join(base,'missing-agent'),storageRoot:base};
+ const home=path.join(base,'home');await mkdir(home);const c={...config('filmcraft'),python:path.join(base,'missing-python'),agentCommand:path.join(base,'missing-agent'),storageRoot:base};
  const file=path.join(home,'config.json'),content=JSON.stringify(c);await writeFile(file,content);
- const env={...process.env,ACQ_EDIT_HOME:home,ASSEMBLYAI_API_KEY:'',GEMINI_API_KEY:'',EDITORIAL_BRAIN_READ_KEY:''};
+ const env={...process.env,ACQ_EDIT_HOME:home,DEEPGRAM_API_KEY:'',EDITORIAL_BRAIN_READ_KEY:''};
  let result;try{await promisify(execFile)(process.execPath,['dist/cli.js','doctor'],{cwd:path.resolve('.'),env});assert.fail('Expected nonzero readiness exit')}catch(error){result=error}
  assert.equal(result.code,1);const report=JSON.parse(result.stdout);assert.equal(report.readiness.ready,false);assert.equal(report.native.checked,false);
  assert.deepEqual(await readdir(home),['config.json']);assert.equal(await readFile(file,'utf8'),content);

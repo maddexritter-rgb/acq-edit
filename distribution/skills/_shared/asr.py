@@ -1,27 +1,5 @@
 #!/usr/bin/env python3
-"""asr.py — shared transcription for editorial ingest and audit gates.
-
-Why this exists: the Groq key died 2026-08-03 and three audit gates (audit-audio,
-audit-captions, audit-script) silently PASSED their transcript-dependent checks when
-transcription failed — word-clipping, caption-accuracy, timing and gap checks all
-"skipped" as green. Compounding standard: a gate that cannot run must fail LOUD.
-
-Profiles:
-
-``audit`` keeps the established Groq -> local MLX chain.
-
-``editorial_ingest`` uses AssemblyAI Universal-3 Pro first, with disfluencies
-and speaker labels enabled, then degrades to Groq -> local MLX.  The fallback
-is explicitly marked PARTIAL because Whisper-family output can normalize away
-fillers and does not provide equivalent speaker evidence.
-Callers convert AsrUnavailable into verdict UNKNOWN + non-zero exit — never a PASS.
-
-    from asr import transcribe, AsrUnavailable
-    res = transcribe(clip_path)           # word granularity
-    res["words"]    -> [{"word","start","end"}, ...]
-    res["segments"] -> verbose_json-style segments (text,start,end)
-    res["text"], res["engine"] ("groq"|"mlx")
-"""
+"""Deepgram word timing and speaker evidence for ingest and audits. Fail closed."""
 from __future__ import annotations
 
 import os
@@ -33,10 +11,6 @@ from pathlib import Path
 
 GROQ_MODEL = "whisper-large-v3"
 MLX_MODEL = "mlx-community/whisper-large-v3-mlx"
-AAI_BASE = "https://api.assemblyai.com"
-AAI_MODELS = ["universal-3-5-pro", "universal-2"]
-
-
 class AsrUnavailable(RuntimeError):
     """No transcription engine could produce a result. Gates must go UNKNOWN, not PASS."""
 
@@ -61,20 +35,6 @@ def api_key(name: str, config_path: str | None = None) -> str | None:
 
 def groq_key() -> str | None:
     return api_key('GROQ_API_KEY')
-
-
-def assemblyai_key() -> str | None:
-    return api_key('ASSEMBLYAI_API_KEY')
-
-
-def assemblyai_keys() -> list[str]:
-    key = assemblyai_key()
-    return [key] if key else []
-
-
-_LAST_AAI_ERROR = ""
-# Only account-level refusals rotate keys; a retry after a timeout could bill a running job twice.
-_AAI_ACCOUNT_ERROR = re.compile(r"balance|top up|401|403|unauthori[sz]ed|invalid api key|authentication", re.I)
 
 
 def _wav16(clip_path: str) -> str:
@@ -115,78 +75,45 @@ def _groq(wav: str, key: str) -> dict | None:
         return None
 
 
-def _assemblyai(wav: str, key: str, prompt: str | None,
-                keyterms: list[str] | None) -> dict | None:
-    """Return provider-native word evidence normalized to the shared shape."""
+def _deepgram(wav: str, key: str, keyterms: list[str] | None) -> dict:
+    """Submit once. Deepgram timestamps already use seconds."""
+    import httpx
+    import math
+    params = {"model": "nova-3", "punctuate": "true", "diarize": "true",
+              "utterances": "true", "filler_words": "true"}
+    if keyterms:
+        params["keyterm"] = keyterms
     try:
-        import httpx
-        headers = {"authorization": key}
-        with open(wav, "rb") as f:
-            upload = httpx.post(f"{AAI_BASE}/v2/upload", headers=headers,
-                                content=f, timeout=180)
-        upload.raise_for_status()
-        body: dict = {
-            "audio_url": upload.json()["upload_url"],
-            "speech_models": AAI_MODELS,
-            "language_code": "en",
-            "disfluencies": True,
-            "speaker_labels": True,
-        }
-        if prompt:
-            body["prompt"] = prompt
-        if keyterms:
-            body["keyterms_prompt"] = [str(x) for x in keyterms if str(x).strip()][:900]
-        submitted = httpx.post(f"{AAI_BASE}/v2/transcript", headers=headers,
-                               json=body, timeout=60)
-        submitted.raise_for_status()
-        transcript_id = submitted.json().get("id")
-        if not transcript_id:
-            raise RuntimeError("submit response did not include transcript id")
-        deadline = time.time() + 900
-        data = None
-        while time.time() < deadline:
-            response = httpx.get(f"{AAI_BASE}/v2/transcript/{transcript_id}",
-                                 headers=headers, timeout=60)
-            response.raise_for_status()
-            data = response.json()
-            if data.get("status") == "completed":
-                break
-            if data.get("status") == "error":
-                raise RuntimeError(data.get("error") or "unknown transcription error")
-            time.sleep(2)
-        if not data or data.get("status") != "completed":
-            raise RuntimeError("transcription poll timed out")
-        words = [{
-            "word": w.get("text", "").strip(),
-            "start": w.get("start", 0) / 1000.0,
-            "end": w.get("end", 0) / 1000.0,
-            "confidence": w.get("confidence"),
-            "speaker": w.get("speaker"),
-        } for w in data.get("words") or []]
-        utterances = [{
-            "text": u.get("text", ""),
-            "start": u.get("start", 0) / 1000.0,
-            "end": u.get("end", 0) / 1000.0,
-            "speaker": u.get("speaker"),
-            "confidence": u.get("confidence"),
-        } for u in data.get("utterances") or []]
-        return {
-            "text": data.get("text", ""),
-            "words": words,
-            "segments": utterances,
-            "utterances": utterances,
-            "engine": "assemblyai",
-            "model": data.get("speech_model") or AAI_MODELS[0],
-            "evidence_status": "FULL",
-            "provider_transcript_id": transcript_id,
-            "provider_response": data,
-        }
-    except Exception as e:
-        global _LAST_AAI_ERROR
-        body = getattr(getattr(e, "response", None), "text", "") or ""
-        _LAST_AAI_ERROR = f"{type(e).__name__}: {e} {body[:200]}"
-        print("[asr] AssemblyAI could not complete transcription. No success or listening evidence is available.", flush=True)
-        return None
+        with open(wav, "rb") as stream:
+            response = httpx.post("https://api.deepgram.com/v1/listen", params=params,
+                headers={"Authorization": "Token " + key, "Content-Type": "audio/wav",
+                         "Content-Length": str(os.fstat(stream.fileno()).st_size)},
+                content=stream, timeout=httpx.Timeout(1800, connect=30))
+        response.raise_for_status()
+        data = response.json()
+        results = data["results"]
+        best = results["channels"][0]["alternatives"][0]
+        words = []
+        for item in best["words"]:
+            start, end = float(item["start"]), float(item["end"])
+            text = (item.get("punctuated_word") or item["word"]).strip()
+            if not (text and 0 <= start <= end and math.isfinite(end)):
+                raise ValueError("Invalid timing")
+            words.append({"word": text, "start": start, "end": end,
+                          "confidence": item.get("confidence"), "speaker": item.get("speaker")})
+        if not words:
+            raise ValueError("No speech")
+        utterances = [{"text": u["transcript"], "start": u["start"], "end": u["end"],
+                       "speaker": u.get("speaker"), "confidence": u.get("confidence")}
+                      for u in results.get("utterances") or []]
+        return {"text": best["transcript"], "words": words, "segments": utterances,
+                "utterances": utterances, "engine": "deepgram", "model": "nova-3",
+                "evidence_status": "FULL" if all(w["speaker"] is not None for w in words) else "PARTIAL",
+                "provider_transcript_id": data.get("metadata", {}).get("request_id"),
+                "provider_response": data}
+    except (httpx.HTTPError, OSError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+        raise AsrUnavailable("Deepgram transcription failed or returned no usable speech. "
+                             "Check the audio, key and credit. No alternate provider was used.") from None
 
 
 def _mlx(wav: str) -> dict | None:
@@ -231,48 +158,23 @@ def transcribe(clip_path: str, use_cache: bool = True, *, profile: str = "audit"
     """
     if profile not in {"audit", "editorial_ingest"}:
         raise ValueError(f"unknown ASR profile: {profile}")
-    cp = _cache_path(clip_path, profile + ("-fallback" if allow_fallback else "-strict")) if use_cache else None
+    cp = _cache_path(clip_path, f"deepgram-nova-3:{profile}:{keyterms!r}") if use_cache else None
     if cp and cp.exists():
         try:
             import json
             res = json.loads(cp.read_text())
             print(f"[asr] cache HIT ({res.get('engine')}, {len(res.get('words', []))} words)", flush=True)
-            if profile == "editorial_ingest" and not allow_fallback and res.get("engine") != "assemblyai":
+            if res.get("engine") != "deepgram" or not res.get("words"):
                 raise ValueError("Cache belongs to another provider")
             return res
         except Exception:
             pass                                     # corrupt cache -> re-transcribe
+    key = api_key("DEEPGRAM_API_KEY")
+    if not key:
+        raise AsrUnavailable("Connect Deepgram using the private setup form.")
     wav = _wav16(clip_path)
     try:
-        res = None
-        if profile == "editorial_ingest":
-            for n, aai_key in enumerate(assemblyai_keys()):
-                global _LAST_AAI_ERROR
-                _LAST_AAI_ERROR = ""
-                res = _assemblyai(wav, aai_key, prompt, keyterms)
-                if res is not None or not _AAI_ACCOUNT_ERROR.search(_LAST_AAI_ERROR):
-                    break
-                print(f"[asr] assemblyai key #{n + 1} refused by account; trying next key", flush=True)
-        if profile == "editorial_ingest" and res is None and not allow_fallback:
-            raise AsrUnavailable("AssemblyAI unavailable; verify the toolkit key, credit and connection. No alternate provider was used. Preserve any provider job before retrying.")
-        key = groq_key()
-        if res is None and key:
-            res = _groq(wav, key)
-        if res is None:
-            res = _mlx(wav)
-        if res is None:
-            raise AsrUnavailable(
-                "no ASR engine available for profile " + profile
-                + ". Gate must report UNKNOWN, not PASS."
-            )
-        if profile == "editorial_ingest" and res.get("engine") != "assemblyai":
-            res["evidence_status"] = "PARTIAL"
-            res["limitations"] = [
-                "disfluencies may have been normalized away",
-                "speaker attribution is not equivalent to AssemblyAI diarization",
-            ]
-        else:
-            res.setdefault("evidence_status", "FULL")
+        res = _deepgram(wav, key, keyterms)
         res["profile"] = profile
         if cp:
             try:

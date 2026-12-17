@@ -44,9 +44,7 @@ class MaterializationTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(before, target.stat().st_mtime_ns)
         self.assertIn(str(self.assets), target.read_text())
-        self.assertIn('ACQ Edit Agent MCP', target.read_text())
-        self.assertIn('mcp__premiere_pro', target.read_text())
-        self.assertIn('never fall back', target.read_text())
+        self.assertIn('Use FilmCraft only', target.read_text())
         receipt = json.loads(Path(first['receipt']).read_text())
         self.assertEqual(receipt['blockedReferences'], ['helper/script.py'])
         self.assertEqual(receipt['files']['edit/SKILL.md'], hashlib.sha256(target.read_bytes()).hexdigest())
@@ -177,22 +175,15 @@ class EnginePreflightTests(unittest.TestCase):
             self.assertEqual(changed.read_text(), 'keep this')
             self.assertFalse((root / 'assets').exists())
 
-    @patch.object(install_engine, 'media_tool_ready', lambda *_: True)
-    def test_resolve_requires_no_other_editor_build_tools(self):
-        requested = []
-        def which(name):
-            requested.append(name)
-            return '/tools/' + name
-        with patch.object(install_engine.shutil, 'which', which), patch.object(install_engine, 'output', return_value='v24.0.0'), patch.object(Path, 'is_file', return_value=True):
-            result = install_engine.preflight('resolve')
-        self.assertTrue(result['prerequisitesPresent'])
-        self.assertEqual(requested, ['node', 'ffmpeg', 'ffprobe'])
-        self.assertFalse(result['nativeWorkflowQualified'])
+    def test_other_editors_do_not_start_preflight(self):
+        for editor in ('premiere','resolve'):
+            with self.assertRaisesRegex(ValueError,'FilmCraft'):
+                install_engine.preflight(editor)
 
     def test_missing_selected_prerequisite_prevents_install_writes(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(install_engine, 'ROOT', Path(tmp)), patch.object(install_engine.shutil, 'which', return_value=None):
             with self.assertRaisesRegex(RuntimeError, 'Missing executable'):
-                install_engine.install('premiere', Path(tmp) / 'assets')
+                install_engine.install('filmcraft', Path(tmp) / 'assets')
             self.assertEqual(list(Path(tmp).iterdir()), [])
 
     @patch.object(install_engine, 'media_tool_ready', lambda *_: True)

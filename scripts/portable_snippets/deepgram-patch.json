@@ -1,0 +1,183 @@
+{
+  "_shared/asr.py": {
+    "beforeSha256": "9fb11550ad3dd6dc566fe5176ca91bb13b161dd0ae9d22f6baabf4317d35915b",
+    "afterSha256": "150367153aead618f70f162d262f74509f4ae685d4f40fa1983c9f85a72649ab",
+    "changes": [
+      {
+        "start": 1,
+        "end": 24,
+        "replacement": "\"\"\"Deepgram word timing and speaker evidence for ingest and audits. Fail closed.\"\"\"\n"
+      },
+      {
+        "start": 35,
+        "end": 39,
+        "replacement": ""
+      },
+      {
+        "start": 63,
+        "end": 77,
+        "replacement": ""
+      },
+      {
+        "start": 117,
+        "end": 120,
+        "replacement": "def _deepgram(wav: str, key: str, keyterms: list[str] | None) -> dict:\n    \"\"\"Submit once. Deepgram timestamps already use seconds.\"\"\"\n    import httpx\n    import math\n    params = {\"model\": \"nova-3\", \"punctuate\": \"true\", \"diarize\": \"true\",\n              \"utterances\": \"true\", \"filler_words\": \"true\"}\n    if keyterms:\n        params[\"keyterm\"] = keyterms\n"
+      },
+      {
+        "start": 121,
+        "end": 189,
+        "replacement": "        with open(wav, \"rb\") as stream:\n            response = httpx.post(\"https://api.deepgram.com/v1/listen\", params=params,\n                headers={\"Authorization\": \"Token \" + key, \"Content-Type\": \"audio/wav\",\n                         \"Content-Length\": str(os.fstat(stream.fileno()).st_size)},\n                content=stream, timeout=httpx.Timeout(1800, connect=30))\n        response.raise_for_status()\n        data = response.json()\n        results = data[\"results\"]\n        best = results[\"channels\"][0][\"alternatives\"][0]\n        words = []\n        for item in best[\"words\"]:\n            start, end = float(item[\"start\"]), float(item[\"end\"])\n            text = (item.get(\"punctuated_word\") or item[\"word\"]).strip()\n            if not (text and 0 <= start <= end and math.isfinite(end)):\n                raise ValueError(\"Invalid timing\")\n            words.append({\"word\": text, \"start\": start, \"end\": end,\n                          \"confidence\": item.get(\"confidence\"), \"speaker\": item.get(\"speaker\")})\n        if not words:\n            raise ValueError(\"No speech\")\n        utterances = [{\"text\": u[\"transcript\"], \"start\": u[\"start\"], \"end\": u[\"end\"],\n                       \"speaker\": u.get(\"speaker\"), \"confidence\": u.get(\"confidence\")}\n                      for u in results.get(\"utterances\") or []]\n        return {\"text\": best[\"transcript\"], \"words\": words, \"segments\": utterances,\n                \"utterances\": utterances, \"engine\": \"deepgram\", \"model\": \"nova-3\",\n                \"evidence_status\": \"FULL\" if all(w[\"speaker\"] is not None for w in words) else \"PARTIAL\",\n                \"provider_transcript_id\": data.get(\"metadata\", {}).get(\"request_id\"),\n                \"provider_response\": data}\n    except (httpx.HTTPError, OSError, KeyError, IndexError, TypeError, ValueError, AttributeError):\n        raise AsrUnavailable(\"Deepgram transcription failed or returned no usable speech. \"\n                             \"Check the audio, key and credit. No alternate provider was used.\") from None\n"
+      },
+      {
+        "start": 233,
+        "end": 234,
+        "replacement": "    cp = _cache_path(clip_path, f\"deepgram-nova-3:{profile}:{keyterms!r}\") if use_cache else None\n"
+      },
+      {
+        "start": 239,
+        "end": 240,
+        "replacement": "            if res.get(\"engine\") != \"deepgram\" or not res.get(\"words\"):\n"
+      },
+      {
+        "start": 244,
+        "end": 244,
+        "replacement": "    key = api_key(\"DEEPGRAM_API_KEY\")\n    if not key:\n        raise AsrUnavailable(\"Connect Deepgram using the private setup form.\")\n"
+      },
+      {
+        "start": 246,
+        "end": 275,
+        "replacement": "        res = _deepgram(wav, key, keyterms)\n"
+      }
+    ]
+  },
+  "caption-clips/scripts/transcribe.py": {
+    "beforeSha256": "84c3d5ac95be0675144e6804e29edf6d9aa9a5ecccc7a91c9b0bfc66a9b64f00",
+    "afterSha256": "c384a26ab03ffe43f6fe4a09c20c6078c4e383bcc943ce54ee8a25e791e69050",
+    "changes": [
+      {
+        "start": 1,
+        "end": 2,
+        "replacement": "\"\"\"Transcribe each detected clip with Deepgram word-level granularity.\n"
+      },
+      {
+        "start": 20,
+        "end": 21,
+        "replacement": "        raise RuntimeError(\"Whisper is optional and is not installed. Use the default Deepgram route or explicitly install Whisper in toolkit Python.\") from None\n"
+      },
+      {
+        "start": 67,
+        "end": 68,
+        "replacement": "    ap.add_argument(\"--provider\", choices=[\"deepgram\", \"whisper\"], default=\"deepgram\")\n"
+      },
+      {
+        "start": 100,
+        "end": 101,
+        "replacement": "    if args.provider == 'deepgram':\n"
+      }
+    ]
+  },
+  "watch/SKILL.md": {
+    "beforeSha256": "7ba82b834ff3c39b453b5d1933994f8495af78043053ff816f368d88077159d5",
+    "afterSha256": "f62bfc74799dd810d7604db51fa83acd2162a3f355f0772a65dbe40ac5a44ea9",
+    "changes": [
+      {
+        "start": 106,
+        "end": 112,
+        "replacement": "Use local frames and audio for review. Do not enable an external video backend.\n"
+      }
+    ]
+  },
+  "long-form-ingest/SKILL.md": {
+    "beforeSha256": "173510b2ba417fc02074c38eb5b2b6bf73316fb1030c742b67d04a861a30af37",
+    "afterSha256": "d8f4d179c25948d8c2e8e37138f5dfa824b8c219d11f11e2e33962b84f453821",
+    "changes": [
+      {
+        "start": 31,
+        "end": 32,
+        "replacement": ""
+      },
+      {
+        "start": 36,
+        "end": 39,
+        "replacement": "Use Deepgram Nova-3 with speaker labels and fillers enabled. Preserve the returned `engine`, `model`, `profile`, and\n"
+      },
+      {
+        "start": 43,
+        "end": 44,
+        "replacement": "Deepgram word times locate speech; they are not frame-certified edit points and the\n"
+      },
+      {
+        "start": 48,
+        "end": 70,
+        "replacement": "Use local playback and waveform evidence for delivery cues. Record any missing evidence.\n"
+      },
+      {
+        "start": 130,
+        "end": 131,
+        "replacement": "Deepgram disfluencies materially improve the faithful word map, but no recognizer\n"
+      }
+    ]
+  },
+  "edit/SKILL.md": {
+    "beforeSha256": "71af5704fb17b421f9cdf3b725e9afdb06839c2f1a70d84d8ffe3348b7bc683d",
+    "afterSha256": "7f59468017814a567d9dc1111e90b4d5eb2eae557c4d2d602b61c2731404aa2e",
+    "changes": [
+      {
+        "start": 101,
+        "end": 102,
+        "replacement": "2. Use `long-form-ingest` for Deepgram transcript identity, speaker turns,\n"
+      },
+      {
+        "start": 106,
+        "end": 107,
+        "replacement": "   cutting playbook and owns any word/order repair. Deepgram locates words; shared\n"
+      }
+    ]
+  },
+  "assembly-design/SKILL.md": {
+    "beforeSha256": "bd7fa1eff421377a94e5190df17b9a5227113e8e3ad1f18770f0501220fd0c8a",
+    "afterSha256": "636de866dd2e4df4fbdae5c41824520792a1a3b6c7101a00f211ae202f70de9b",
+    "changes": [
+      {
+        "start": 49,
+        "end": 50,
+        "replacement": "Deepgram locates the words; inspect locally decoded waveform/spectrogram evidence\n"
+      },
+      {
+        "start": 57,
+        "end": 66,
+        "replacement": "**Evidence before cutting.** Use the Deepgram transcript to locate words and speaker turns.\nCheck cut points against MFA and the waveform. Build the per-word table once with\n`scripts/word_evidence.py build --words ... --audio ... --out ...`. Inspect the selected range\nwith `scripts/word_evidence.py view <table> <first> <last>` and listen for stumbles, crosstalk and emphasis.\n"
+      },
+      {
+        "start": 83,
+        "end": 96,
+        "replacement": "Before captions, verify disputed words and risky joins against local audio. Repair and recheck any clipped word, duplicate, or leak. Record gaps in listening evidence.\n"
+      },
+      {
+        "start": 150,
+        "end": 152,
+        "replacement": ""
+      },
+      {
+        "start": 316,
+        "end": 317,
+        "replacement": "Deepgram map of that exact audio clock; align the selected words to it, then\n"
+      },
+      {
+        "start": 348,
+        "end": 349,
+        "replacement": "route. Deepgram word times are locators, not certified edit frames.\n"
+      },
+      {
+        "start": 384,
+        "end": 385,
+        "replacement": "resolved, reconciled words. Deepgram word times locate selected\n"
+      },
+      {
+        "start": 612,
+        "end": 613,
+        "replacement": "\u2192 Use skill: `long-form-ingest` for Deepgram transcription, speaker turns and\n"
+      }
+    ]
+  }
+}

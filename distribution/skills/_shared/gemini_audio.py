@@ -32,14 +32,7 @@ RETRY_WAIT_S = 20
 
 
 def credential(slot='paid'):
-    import os
-    names = {'paid': 'GEMINI_API_KEY', 'fallback': 'GEMINI_FALLBACK_API_KEY'}
-    if slot not in names:
-        raise ValueError('Unknown Gemini credential slot')
-    key = os.environ.get(names[slot], '').strip()
-    if not key:
-        raise ValueError('Configure '+names[slot]+' through toolkit credentials')
-    return key
+    raise ValueError("Cloud audio review disabled. Use local evidence.")
 
 
 def encode_mp3(source, start_s, duration_s):

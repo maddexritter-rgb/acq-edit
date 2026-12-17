@@ -18,7 +18,7 @@ def user_runtime(package=PACKAGE, home=None, backend=None, fresh=False):
     if not version or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-' for c in version):
         raise ValueError('Invalid release version')
     parent = home / 'Library/Application Support/ACQ Edit/versions'
-    if backend not in (None,'filmcraft','premiere'): raise ValueError('Choose filmcraft or premiere')
+    if backend not in (None,'filmcraft'): raise ValueError('Choose filmcraft')
     target = parent / (version+('-'+backend if backend else '')+('-repair-'+__import__('uuid').uuid4().hex[:12] if fresh else ''))
     marker = target / '.package-sha256'
     fingerprint = hashlib.sha256((package / 'release.json').read_bytes() + ((package / '.release-source.json').read_bytes() if (package / '.release-source.json').exists() else b'')).hexdigest()
@@ -68,8 +68,8 @@ def main():
     if args == ['version']:
         print(json.loads((PACKAGE / 'release.json').read_text())['version']); return
     if args in ([], ['help'], ['--help'], ['-h']):
-        print('ACQ Edit: onboard guide | onboard filmcraft|premiere codex|claude [--non-interactive] [--defer-delivery] | version')
-        print('Before setup: media-check [--install-missing]. After setup: --engine filmcraft|premiere doctor | helper OWNER/scripts/HELPER.py ARGS | project TITLE | build PROJECT_ID REQUEST | help-runtime')
+        print('ACQ Edit: onboard guide | onboard filmcraft codex|claude [--non-interactive] | version')
+        print('Before setup: media-check [--install-missing]. After setup: --engine filmcraft doctor | helper OWNER/scripts/HELPER.py ARGS | project TITLE | build PROJECT_ID REQUEST | help-runtime')
         return
     # Reject retired modes before routing into a previously installed runtime.
     routed = args[2:] if args[:1] == ['--engine'] else args
@@ -88,27 +88,31 @@ def main():
     registry=engine_registry(base)
     fresh='--fresh-runtime' in args
     if fresh:args.remove('--fresh-runtime')
-    if fresh and not (len(args)>1 and args[0]=='onboard' and args[1] in ('filmcraft','premiere')):raise ValueError('--fresh-runtime is only for engine onboarding')
+    if fresh and not (len(args)>1 and args[0]=='onboard' and args[1]=='filmcraft'):raise ValueError('--fresh-runtime is only for engine onboarding')
     selected=None
     if args[:1]==['--engine']:
         i=args.index('--engine')
-        if i+1>=len(args):raise ValueError('--engine requires filmcraft or premiere')
+        if i+1>=len(args):raise ValueError('--engine requires filmcraft')
         selected=args[i+1];del args[i:i+2]
-    if len(args)>1 and args[0]=='onboard' and args[1] in ('filmcraft','premiere','premiere-panel'):selected='premiere' if args[1]=='premiere-panel' else args[1]
-    if selected is not None and selected not in ('filmcraft','premiere'):raise ValueError('Choose filmcraft or premiere')
-    selected=selected or registry.get('default')
-    if selected:
-        entry=registry.get('engines',{}).get(selected)
-        installing=len(args)>1 and args[0]=='onboard' and args[1] in ('filmcraft','premiere')
-        root=user_runtime(backend=selected,fresh=fresh) if installing or not entry or args[:2]==['onboard','guide'] else Path(entry['runtime'])
-        if entry and installing:os.environ['ACQ_EDIT_PREVIOUS_RUNTIME']=entry['runtime']
-        if not root.is_dir() or not (root/'.package-sha256').is_file():raise ValueError('Registered runtime is missing; resume onboarding for '+selected)
-        engine_home=Path(entry['home']) if entry else base/'engines'/selected
-        os.environ['ACQ_EDIT_HOME']=str(engine_home)
-        os.environ['ACQ_EDIT_CREDENTIALS_HOME']=str(base)
-    else:
-        root = user_runtime()
-        installing=False
+    if selected not in (None, 'filmcraft'):
+        raise ValueError('Only FilmCraft is supported')
+    if args[:1] == ['onboard'] and len(args)>1 and args[1] not in ('guide','status','verify','filmcraft','--help','-h'):
+        raise ValueError('Use onboard filmcraft, guide, status or verify')
+    if args[:1] in (['delivery'], ['handoff'], ['handoff-import']) or '--defer-delivery' in args:
+        raise ValueError('This command is unavailable in FilmCraft local review')
+    selected = 'filmcraft'
+    entry=registry.get('engines',{}).get(selected)
+    installing=len(args)>1 and args[0]=='onboard' and args[1]=='filmcraft'
+    root=user_runtime(backend=selected,fresh=fresh) if installing or not entry or args[:2]==['onboard','guide'] else Path(entry['runtime'])
+    if entry and not installing and root == Path(entry['runtime']):
+        installed = root/'release.json'
+        if not installed.is_file() or installed.read_bytes() != (PACKAGE/'release.json').read_bytes():
+            raise ValueError('Resume with onboard filmcraft to upgrade. Previous runtime preserved.')
+    if entry and installing:os.environ['ACQ_EDIT_PREVIOUS_RUNTIME']=entry['runtime']
+    if not root.is_dir() or not (root/'.package-sha256').is_file():raise ValueError('Registered runtime is missing; resume onboarding for '+selected)
+    engine_home=Path(entry['home']) if entry else base/'engines'/selected
+    os.environ['ACQ_EDIT_HOME']=str(engine_home)
+    os.environ['ACQ_EDIT_CREDENTIALS_HOME']=str(base)
     if args and args[0]=='media-check':
         os.execv(sys.executable,[sys.executable,str(root/'scripts/media_prerequisites.py'),*args[1:]])
     if args and args[0]=='helper':
@@ -118,6 +122,8 @@ def main():
         if len(args)<2:raise ValueError('Use helper owner/script.py [arguments]')
         relative=Path(args[1]);helper_root=root if relative.parts and relative.parts[0]=='scripts' else root/'.local/skills';script=(helper_root/relative).resolve()
         if relative.is_absolute() or '..' in relative.parts or not script.is_relative_to(helper_root.resolve()) or not script.is_file() or script.suffix!='.py':raise ValueError('Use a packaged Python helper inside .local/skills or scripts')
+        if relative.parts[0]=='monday' or any(x in script.name.lower() for x in ('premiere','resolve','frameio')):
+            raise ValueError('Only FilmCraft editing helpers are supported')
         interpreter=root/'.local/venv/bin/python'
         subprocess.run([str(interpreter),str(root/'scripts/materialize.py'),'--verify'],check=True,stdout=subprocess.DEVNULL)
         os.execv(str(interpreter),[str(interpreter),str(script),*args[2:]])
@@ -125,16 +131,9 @@ def main():
         command = [sys.executable, str(root/'scripts/onboard.py'), *args[1:]]
     elif args and args[0] == 'skills':
         command = [sys.executable, str(root/'scripts/agent_skills.py'), *args[1:]]
-    elif args and args[0] == 'delivery':
-        mapping = {'credentials':'connect.py', 'check':'connect.py', 'status':'connect.py', 'login':'setup_frameio_oauth.py'}
-        action = args[1] if len(args)>1 else 'help'
-        if action not in mapping:
-            raise ValueError('Use delivery credentials, login, check or status; see docs/ONBOARDING.md for routes')
-        command = [str(root/'.local/venv/bin/python') if (root/'.local/venv/bin/python').exists() else sys.executable, str(root/'distribution/skills/monday/scripts'/mapping[action])]
-        if action in {'credentials','check','status'}: command.extend([action, *args[2:]])
     else:
         if not (root/'dist/cli.js').is_file():
-            raise ValueError('Run acq-edit onboard guide for guided setup, or acq-edit onboard filmcraft codex (or premiere / claude) first')
+            raise ValueError('Run acq-edit onboard guide for guided setup, or acq-edit onboard filmcraft codex first')
         command = ['node', str(root/'dist/cli.js'), *args]
     os.chdir(root)
     if not (args and args[:2]==['onboard','guide']) and not (args and args[0]=='skills'):
@@ -151,7 +150,7 @@ def main():
                 fcntl.flock(lock,fcntl.LOCK_EX)
                 registry=engine_registry(base)
                 registry['engines'][selected]={'runtime':str(root),'home':str(engine_home)}
-                registry.setdefault('default',selected)
+                registry['default']=selected
                 fd,tmp=tempfile.mkstemp(dir=base)
                 with os.fdopen(fd,'w') as out:json.dump(registry,out,indent=2)
                 os.replace(tmp,registry_path)

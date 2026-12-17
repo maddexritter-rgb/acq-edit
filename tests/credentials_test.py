@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from credentials import KEYS, make_server, save_keys
 
-FIXTURE = dict(zip(KEYS, ['fixture-assembly-secret', 'fixture-gemini-secret']))
+FIXTURE = {'DEEPGRAM_API_KEY':'fixture-deepgram-secret'}
 
 
 class Credentials(unittest.TestCase):
@@ -32,13 +32,14 @@ class Credentials(unittest.TestCase):
         data = json.loads(target.read_text())
         self.assertEqual(data, {**FIXTURE, 'EDITORIAL_BRAIN_READ_KEY': 'fixture-brain'})
         self.assertEqual(target.stat().st_mode & 0o777, 0o600)
-        save_keys(self.root, {KEYS[0]: ' ', KEYS[1]: ' replacement '})
+        save_keys(self.root, {KEYS[0]: ' '})
         self.assertEqual(json.loads(target.read_text())[KEYS[0]], FIXTURE[KEYS[0]])
-        self.assertEqual(json.loads(target.read_text())[KEYS[1]], 'replacement')
+        save_keys(self.root, {KEYS[0]: ' replacement '})
+        self.assertEqual(json.loads(target.read_text())[KEYS[0]], 'replacement')
         self.assertEqual(list(self.root.glob('.credentials-*')), [])
 
     def test_invalid_or_partial_first_entry_does_not_write_credentials(self):
-        for values in ({}, {KEYS[0]: 'one'}, {**FIXTURE, 'unknown': 'value'}, {KEYS[0]: []}, {KEYS[0]: 'two words'}, {KEYS[0]: 'x' * 4097}, []):
+        for values in ({}, {KEYS[0]: ''}, {**FIXTURE, 'unknown': 'value'}, {KEYS[0]: []}, {KEYS[0]: 'two words'}, {KEYS[0]: 'x' * 4097}, []):
             with self.subTest(values=type(values)):
                 with self.assertRaises(ValueError): save_keys(self.root, values)
                 self.assertFalse((self.root / 'credentials.json').exists())
@@ -82,8 +83,8 @@ class Credentials(unittest.TestCase):
         server, headers = self.server()
         status, body, response = self.request(server, 'GET', '/', body='')
         self.assertEqual(status, 200)
-        self.assertEqual(body.count('type="password"'), 2)
-        self.assertIn('Save keys', body)
+        self.assertEqual(body.count('type="password"'), 1)
+        self.assertIn('Save key', body)
         for secret in FIXTURE.values(): self.assertNotIn(secret, body)
         self.assertEqual(response['Cache-Control'], 'no-store')
         self.assertIn("frame-ancestors 'none'", response['Content-Security-Policy'])
@@ -110,7 +111,7 @@ class Credentials(unittest.TestCase):
 
     def test_bad_json_and_incomplete_entry_allow_retry(self):
         server, headers = self.server()
-        for body in ('{invalid', '{}', '[]', json.dumps({KEYS[0]: 'only-one'})):
+        for body in ('{invalid', '{}', '[]', json.dumps({KEYS[0]: ''})):
             self.assertEqual(self.request(server, headers=headers, body=body)[0], 400)
             self.assertIsNone(server.result)
         self.assertEqual(self.request(server, headers=headers)[0], 200)

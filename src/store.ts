@@ -18,7 +18,7 @@ const revisionKey = (projectId:string,snapshot:Submission[]) => hash({projectId,
 export class Store {
   db: DatabaseSync;
 
-  constructor(file: string) {
+  constructor(file: string, private readonly activeBackend?: Project['backend']) {
     mkdirSync(path.dirname(file), { recursive: true });
     this.db = new DatabaseSync(file);
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
@@ -51,9 +51,11 @@ export class Store {
 
   project(id: string) {
     const p = parse<Project>(this.db.prepare('SELECT data FROM projects WHERE id=?').get(id));
-    invariant(p, 'Project not found'); return p;
+    invariant(p, 'Project not found');
+    invariant(!this.activeBackend || p.backend===this.activeBackend,'This project uses a different editor and has been preserved.');
+    return p;
   }
-  projects() { return this.db.prepare('SELECT data FROM projects ORDER BY rowid DESC').all().map(r => parse<Project>(r)!); }
+  projects() { return this.db.prepare('SELECT data FROM projects ORDER BY rowid DESC').all().map(r => parse<Project>(r)!).filter(p=>!this.activeBackend || p.backend===this.activeBackend); }
   addProject(p: Project) {
     this.db.prepare('INSERT INTO projects VALUES (?,?)').run(p.id, JSON.stringify(p));
     this.event(p.id, { type: 'project.created', backend: p.backend });

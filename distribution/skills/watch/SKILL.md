@@ -104,12 +104,7 @@ Persisted at `~/.claude-video-vision/config.json` via the MCP `video_configure` 
 Current: `frame_mode=images`, `frame_resolution=1024`, `whisper_model=large-v3`,
 `enable_index=true`, `audio_model=gemini-3-flash-preview`.
 
-- **To turn Gemini on** (native long-form watching + best audio): set `GEMINI_API_KEY`
-  (the project `.mcp.json` reads `${GEMINI_API_KEY}`, or hard-code it there like the
-  elevenlabs key already is), then `video_configure backend=gemini-api`.
-- **Privacy:** the `gemini-api` backend uploads footage to Google. For client work that
-  must stay local, keep `backend=local` (large-v3 + local frames) — everything in MODE A/B/C
-  except Gemini one-pass watching still works fully offline.
+Use local frames and audio for review. Do not enable an external video backend.
 
 ## Integration — mozi-sf-audit gets eyes
 

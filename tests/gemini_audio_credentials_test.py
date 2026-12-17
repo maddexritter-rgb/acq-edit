@@ -12,10 +12,10 @@ class ListenerCredentialTests(unittest.TestCase):
         self.listener = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.listener)
 
-    def test_configured_key_is_used_without_private_files(self):
-        with patch.dict(os.environ, {'GEMINI_API_KEY': ' test-paid ', 'GEMINI_FALLBACK_API_KEY': 'test-fallback'}, clear=True), patch.object(Path, 'read_text', side_effect=AssertionError('private credential read')):
-            self.assertEqual(self.listener.credential(), 'test-paid')
-            self.assertEqual(self.listener.credential('fallback'), 'test-fallback')
+    def test_old_environment_keys_are_ignored(self):
+        with patch.dict(os.environ, {'GEMINI_API_KEY':'fixture'}, clear=True):
+            with self.assertRaisesRegex(ValueError,'disabled'):
+                self.listener.credential()
 
     def test_missing_keys_and_unknown_slots_fail_without_filesystem_fallback(self):
         with patch.dict(os.environ, {}, clear=True), patch.object(Path, 'read_text', side_effect=AssertionError('private credential read')):

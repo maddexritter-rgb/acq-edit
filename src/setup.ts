@@ -28,7 +28,9 @@ export async function collectSetup(snapshot:SetupSnapshot,args:string[],question
  invariant(args.length<=2,'Use setup [backend] [agent]');
  const previous=snapshot.config;
  async function ask(label:string,fallback?:string){return (await question(`${label}${fallback?` [${fallback}]`:''}: `)).trim()||fallback||'';}
- const engine=backend(args[0]||await ask('Default backend for new projects (filmcraft / premiere / resolve)',previous?.backend));
+ invariant(!previous||previous.backend==='filmcraft','Existing editor configuration preserved. Use a separate FilmCraft configuration.');
+ const engine=backend(args[0]||'filmcraft');
+ invariant(engine==='filmcraft','Only FilmCraft is supported');
  const agent=args[1]||await ask('Default agent for new projects (codex / claude)',previous?.agent);invariant(agent==='codex'||agent==='claude','Choose codex or claude');
  const storageRoot=absolute(await ask('Project storage root',previous?.storageRoot||path.join(userHome,'Movies','ACQ Edit')),userHome);
  const python=absolute(await ask('Shared Python executable',previous?.python||path.join(root,'.local/venv/bin/python')),userHome);
@@ -42,8 +44,6 @@ export async function collectSetup(snapshot:SetupSnapshot,args:string[],question
  delete c.agentCommand;
  if(Object.keys(commands).length)c.agentCommands=commands;else delete c.agentCommands;
  if(engine==='filmcraft')c.filmcraft=absolute(await ask('FilmCraft CLI executable',previous?.filmcraft||path.join(root,'.local/filmcraft/target/release/filmcraft-cli')),userHome);
- if(engine==='premiere')c.premiereProfile=absolute(await ask('Toolkit Premiere Agent profile',previous?.premiereProfile||path.join(root,'.local/premiere-profile.json')),userHome);
- if(engine==='resolve')c.resolvePython=absolute(await ask('Resolve Python executable',previous?.resolvePython||'/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Applications/ResolvePython'),userHome);
  const brain=await ask('Editorial brain configuration directory (blank keeps current; - leaves unconfigured)',previous?.brainConfig||process.env.ACQ_EDIT_TEAM_BRAIN_DIR);
  if(brain&&brain!=='-')c.brainConfig=absolute(brain,userHome);else delete c.brainConfig;
  invariant(Number.isInteger(c.port)&&c.port>0&&c.port<=65535,'Existing port is invalid; repair the configuration before saving.');

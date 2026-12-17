@@ -14,6 +14,10 @@ async function fixture(t,backend){
 for(const backend of ['filmcraft','premiere'])test(`${backend} handoff preserves exact decisions/sources and reserves one linked destination`,async t=>{
  const f=await fixture(t,backend),before=await readFile(f.file,'utf8');const out=await prepareHandoff(f.s,f.config,'p',f.request);assert.equal(out.state,'prepared');
  const calls=[];const intake=async(store,pid,file)=>{calls.push(file);const source={...f.source,id:'new-source',projectId:pid};store.addSource(source);return source};
+ if(f.destination==='premiere'){
+  await assert.rejects(importHandoff(f.dest,{...f.config,backend:f.destination},out.checkpoint,{intake}),/FilmCraft/);
+  assert.equal(f.dest.projects().length,0);assert.deepEqual(calls,[]);return;
+ }
  const imported=await importHandoff(f.dest,{...f.config,backend:f.destination},out.checkpoint,{intake});assert.equal(imported.state,'reconstruction-queued');
  const checkpoint=JSON.parse(await readFile(imported.checkpoint));for(const key of ['cuts','captions','framing','audio'])assert.deepEqual(checkpoint.plan[key],f.plan[key]);
  assert.equal(f.dest.project(imported.projectId).backend,f.destination);assert.equal(f.s.project('p').backend,backend);assert.equal(await readFile(f.file,'utf8'),before);assert.deepEqual(calls,[f.source.path]);

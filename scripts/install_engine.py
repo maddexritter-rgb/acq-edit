@@ -15,13 +15,9 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'python'))
 from materialize import materialize
 import filmcraft_runtime
-from prepare_premiere_panel import prepare as prepare_premiere_panel
-from prepare_premiere_runtime import copy_resources, check_transport, prepare_helpers
-from premiere_compatibility import select_host, bind_host
 
 ROOT = Path(__file__).resolve().parents[1]
 PIN = '71438c627b5cbcfb550526c3971f4d0037733c5c'
-RESOLVE = Path('/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Applications/ResolvePython')
 
 
 def digest(path):
@@ -49,12 +45,11 @@ def media_tool_ready(executable, name):
 
 
 def preflight(backend, source_build=False):
+    if backend != 'filmcraft': raise ValueError('Only FilmCraft is supported')
     required = ['node', 'ffmpeg', 'ffprobe']
     if backend == 'filmcraft' and source_build:
         required += ['git', 'cargo', 'rustc']
         required += ['xcrun'] if sys.platform == 'darwin' else ['pkg-config']
-    elif backend == 'premiere':
-        required += ['npm']
     tools = {name: shutil.which(name) for name in required}
     errors = ['Missing executable: ' + name for name, executable in tools.items() if not executable]
     for name in ('ffmpeg', 'ffprobe'):
@@ -81,12 +76,6 @@ def preflight(backend, source_build=False):
                 errors.append('FilmCraft requires Rust 1.95 or later')
         except subprocess.SubprocessError:
             errors.append('Cannot determine Rust version')
-    if backend == 'resolve' and not RESOLVE.is_file():
-        errors.append('Install DaVinci Resolve Studio 21.1; bundled ResolvePython was not found')
-    premiere_host=None
-    if backend=='premiere':
-        try:premiere_host=select_host()
-        except RuntimeError as error:errors.append(str(error))
     native_build = {}
     if backend == 'filmcraft' and sys.platform == 'darwin' and tools.get('xcrun'):
         try:
@@ -97,7 +86,7 @@ def preflight(backend, source_build=False):
         except subprocess.SubprocessError:
             errors.append('Install or select Xcode Command Line Tools; xcrun could not locate the compiler and macOS SDK')
     return {'backend': backend, 'prerequisitesPresent': not errors, 'executables': tools, 'nativeBuildTools': native_build,
-            'premiereHost': premiere_host, 'errors': errors, 'nativeWorkflowQualified': False, 'installMode': 'source' if source_build else 'prebuilt' if backend=='filmcraft' else 'native-integration'}
+            'errors': errors, 'nativeWorkflowQualified': False, 'installMode': 'source' if source_build else 'prebuilt' if backend=='filmcraft' else 'native-integration'}
 
 
 def record_filmcraft_build(dest, check):
@@ -133,7 +122,7 @@ def record_filmcraft_build(dest, check):
     return target
 
 
-def install(backend, assets, premiere_port=17878, source_build=False):
+def install(backend, assets, source_build=False):
     from runtime_environment import execution_environment
     os.environ.update(execution_environment())
     check = preflight(backend, source_build)
@@ -147,13 +136,9 @@ def install(backend, assets, premiere_port=17878, source_build=False):
     try:
         with os.fdopen(fd, 'w') as stream:
             json.dump({'pid': os.getpid(), 'backend': backend}, stream)
-        dest = local / ('filmcraft' if backend == 'filmcraft' else 'premiere-agent')
-        if backend != 'resolve' and dest.is_symlink():
+        dest = local / 'filmcraft'
+        if dest.is_symlink():
             raise RuntimeError('Symlink engine destination refused; preserved.')
-        if backend == 'premiere' and dest.exists():
-            raise RuntimeError('Existing toolkit Lab installation preserved. Use a fresh checkout for upgrade.')
-        if backend == 'premiere' and ((local / 'premiere-profile.json').exists() or (local / 'premiere-profile.json').is_symlink()):
-            raise RuntimeError('Existing toolkit Premiere profile preserved. Use a fresh checkout for upgrade.')
         if backend == 'filmcraft' and source_build and dest.exists():
             if dest.is_symlink() or not (dest / '.git').is_dir():
                 raise RuntimeError('Existing FilmCraft path is not an isolated checkout; preserved.')
@@ -179,33 +164,6 @@ def install(backend, assets, premiere_port=17878, source_build=False):
             run(['cargo', 'build', '--release', '--locked', '-p', 'filmcraft-cli'], dest)
             record_filmcraft_build(dest, check)
             print('FilmCraft CLI: ' + str(dest / 'target/release/filmcraft-cli'))
-        elif backend == 'premiere':
-            host_version=bind_host(ROOT,check['premiereHost'])
-            shutil.copytree(ROOT / 'integrations/premiere-agent', dest,
-                            ignore=shutil.ignore_patterns('node_modules', 'dist', '__pycache__'))
-            helper_hashes = prepare_helpers(dest, ROOT)
-            run(['npm', 'ci', '--ignore-scripts'], dest)
-            # Invoke the installed compiler directly; npx must not fetch another version.
-            run([str(dest / 'node_modules/.bin/tsc')], dest)
-            resource_hashes = copy_resources(dest)
-            (dest / 'lab').mkdir(exist_ok=True)
-            (dest / 'lab/node-path.txt').write_text(check['executables']['node'] + '\n')
-            panel=prepare_premiere_panel(dest, check['executables']['node'], premiere_port)
-            profile = {'schema': 'edit.premiere-bridge-profile/v1',
-                       'command': [check['executables']['node'], str(local / 'skills/assembly-design/scripts/precision_bridge.mjs'), str(dest)],
-                       'cwd': str(dest), 'fixture_root': str(dest / 'lab/runtime/fixtures'),
-                       'connector': 'premiere-agent-lab', 'host_version': host_version, 'mode': 'scoped-edit',
-                       'project_authorization': str(dest / 'lab/runtime/edit-project-authorization.json')}
-            target = local / 'premiere-profile.json'
-            with target.open('x') as stream:
-                json.dump(profile, stream, indent=2)
-            target.chmod(0o600)
-            check_transport(dest, target, local / 'skills/edit/scripts/premiere_agent.py', resource_hashes, helper_hashes)
-            print('Prepared isolated panel: ' + panel['cep'])
-            print('Profile: ' + str(target))
-            print('Panel not installed into Adobe automatically. Follow docs/ENGINES.md.')
-        else:
-            print('Resolve integration prepared. Start Studio and enable External scripting: Local, then run doctor.')
         print('Installation is not native workflow acceptance. See docs/ACCEPTANCE.md.')
     finally:
         (local / 'engine-install.lock').unlink()
@@ -213,17 +171,16 @@ def install(backend, assets, premiere_port=17878, source_build=False):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('backend', choices=['filmcraft', 'premiere', 'resolve'])
+    parser.add_argument('backend', choices=['filmcraft'])
     parser.add_argument('--assets', type=Path, default=Path.home() / 'Movies/ACQ Edit Assets')
     parser.add_argument('--source-build', action='store_true', help='Explicit developer fallback requiring Rust and build tools; never selected automatically')
     parser.add_argument('--check', action='store_true', help='Read-only selected-engine prerequisite check')
-    parser.add_argument('--premiere-port', type=int, default=17878, help='Dedicated ACQ Edit UXP port; never the production Lab port')
     args = parser.parse_args()
     if args.check:
         result = preflight(args.backend,args.source_build)
         print(json.dumps(result, indent=2))
         return 0 if result['prerequisitesPresent'] else 1
-    install(args.backend, args.assets, args.premiere_port,args.source_build)
+    install(args.backend, args.assets, args.source_build)
     return 0
 
 

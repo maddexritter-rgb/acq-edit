@@ -16,7 +16,7 @@ export async function smokeAgent(c:Config,p:Project,transport=runAgentTransport,
  const commands=[`${quote(process.execPath)} ${quote(path.join(ROOT,'dist/cli.js'))} help`,`${quote(c.python)} ${quote(path.join(ROOT,'scripts/sample_render.py'))} --help`];
  const prompt=`ACQ Edit onboarding smoke test only. Do not edit configuration, settings, credentials, media or native projects. Read ${path.join(p.root,'AGENTS.md')}. Run exactly these two independent Bash commands: ${JSON.stringify(commands)}. Use the Write tool to create ${proof} containing exactly ${marker}. If any action is denied, stop and explain it. Do not request or change permissions, use alternate commands, or run an editor. Then finish.`;
  const env:NodeJS.ProcessEnv={...process.env,PATH:path.dirname(process.execPath)+path.delimiter+(process.env.PATH||'')};
- for(const key of ['ASSEMBLYAI_API_KEY','GEMINI_API_KEY','EDITORIAL_BRAIN_READ_KEY'])delete env[key];
+ for(const key of ['DEEPGRAM_API_KEY','ASSEMBLYAI_API_KEY','GEMINI_API_KEY','EDITORIAL_BRAIN_READ_KEY'])delete env[key];
  const calls=new Map<string,string>(),passed=new Set<string>();let denied=false;
  try{
   await transport({agent:'claude',command:agentExecutable(c,'claude'),args:['-p',prompt,'--output-format','stream-json','--verbose','--permission-mode','acceptEdits','--tools','Bash,Read,Write','--add-dir',ROOT],cwd:p.root,env,prompt,writableRoots:[directory],onSession:()=>{},timeoutMs:180000,

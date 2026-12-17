@@ -22,20 +22,8 @@ PROMPT = (
 )
 
 
-def credential(slot):
-    folder = Path.home() / ".config/assembly-design"
-    if slot in ("paid", "fallback"):
-        path = folder / ("gemini-paid-key" if slot == "paid" else "gemini-fallback-key")
-        if path.stat().st_mode & 0o077:
-            raise ValueError("Credential file must have owner-only permissions")
-        key = path.read_text().strip()
-    else:
-        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "_shared"))
-        from asr import api_key
-        key = api_key("GEMINI_API_KEY")
-    if not key:
-        raise ValueError("Selected credential is unavailable")
-    return key
+def credential(slot='paid'):
+    raise ValueError("Cloud audio review disabled. Use local evidence.")
 
 
 def save(path, value):

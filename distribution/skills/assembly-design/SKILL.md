@@ -47,7 +47,7 @@ before further skill reading or setup; reuse an existing parent run clock.
 ## Waveform-first cutting — default for every spoken assembly
 
 → Follow [audio-precision.md](references/audio-precision.md) before construction.
-AssemblyAI locates the words; inspect locally decoded waveform/spectrogram evidence
+Deepgram locates the words; inspect locally decoded waveform/spectrogram evidence
 for every selected edge and suspicious interior pause, then resolve both sides of
 each join together. This is the normal path for new cuts, not a repair-only option.
 Use the same resolved decisions in Premiere and Filmcraft; never fall back to
@@ -55,15 +55,10 @@ ASR-only cuts because a backend differs or a remote listener is unavailable.
 For source-fused speech, preserve the smallest complete spoken phrase rather than
 forcing an isolated-word edit; follow [assembly boundaries](references/assembly-boundaries.md).
 
-**Evidence stack, read before cutting.** Each source answers a different question:
-AssemblyAI says *what* was said and by whom; MFA + the waveform say *where* each sound is
-(the only authority for cut points and word endings); Gemini says *how* it sounds;
-local Whisper is a second transcript. Once per source, build the per-word table
-(`scripts/word_evidence.py build --words ... --audio ... --delivery-map ... --out ...`).
-Before each paper cut, read `scripts/word_evidence.py view <table> <first> <last>`: it
-marks clean (`‖`) and tight (`¦`) cut points and lists Gemini's stumbles, real fillers,
-crosstalk, emphasis and swallowed words. Use it to choose words (skip the stumbled take,
-never build a join on crosstalk or a phantom word, keep the emphasized line).
+**Evidence before cutting.** Use the Deepgram transcript to locate words and speaker turns.
+Check cut points against MFA and the waveform. Build the per-word table once with
+`scripts/word_evidence.py build --words ... --audio ... --out ...`. Inspect the selected range
+with `scripts/word_evidence.py view <table> <first> <last>` and listen for stumbles, crosstalk and emphasis.
 Draft the join windows with `scripts/seam_windows.py decide ... --out ... --bounds-out ...`
 (MFA edges, quietest 5 ms points; `peek` shows a flagged edge's waveform) and pass the
 bounds to `pair_audio_seams.py --phonemes` so squeezed ASR labels defer to MFA.
@@ -81,19 +76,7 @@ wrong occurrence, and either one can be the wrong one: such edges block as
 silence before the kept onset) and accepted with that evidence. Where the
 words run together with no silence, keep the source phrase whole instead of cutting it.
 
-Then, optionally, `scripts/gemini_seams.py` once per clip: one call on at most five risky
-joins rendered as they will play. Act on every positive finding (leaked syllable,
-clipped word, duplicate, breath/click): re-inspect that join's waveform, fix it, rebuild
-and re-check once. On a 2026-10-15 hotline these flags caught a leaked "and", a clipped
-"two" and a fused "now|you're" that measurement alone passed. A "clean" answer is
-recorded as not flagged and is never proof. Before
-captions, `scripts/word_evidence.py check-kept <table> --selection ... --clip-id ...`
-lists every kept word where AssemblyAI and Whisper disagree, with Gemini's A/B vote. These
-are words to verify by ear; votes never rewrite caption text (Gemini's choice flipped
-between runs on the same words). Gemini runs a fallback chain (`gemini-4-argon`, then
-`gemini-3.8-flash`, then `gemini-3.1-pro-preview`), moving on only when a model is busy;
-none is a qualified acceptance listener. If Gemini is `UNAVAILABLE`, record it and
-continue on the local evidence; never rerun unchanged evidence for a different answer.
+Before captions, verify disputed words and risky joins against local audio. Repair and recheck any clipped word, duplicate, or leak. Record gaps in listening evidence.
 
 ## Requested anonymization
 
@@ -148,8 +131,6 @@ Only claim acoustic completion when actual listening evidence exists. The execut
 strict listening evaluation, not an automatic normal-run stage. A successful import or missing listening service
 does not waive this completion requirement. Keep review timelines flat and directly
 editable; ranking clips does not justify nesting their underlying cuts.
-That reference also owns the Gemini audio-review runner, preferred evaluation
-model, local paid/fallback credentials, and early reporting of quality blockers.
 
 ## Default: construct clips for the editor's 16:9 timeline
 
@@ -314,7 +295,7 @@ if most selections are broad continuous excerpts, stop and redesign before build
 more. Resolve the compiled selection and every intended internal edit against
 the **played dialogue source**, following
 [assembly-boundaries.md](references/assembly-boundaries.md). Reuse or make one
-AssemblyAI map of that exact audio clock; align the selected words to it, then
+Deepgram map of that exact audio clock; align the selected words to it, then
 use `scripts/played_audio_edges.py` for initial source-frame proposals. These are
 locators, not final cuts. Follow the default paired-seam method in
 [audio-precision.md](references/audio-precision.md) to inspect all selected edges,
@@ -346,7 +327,7 @@ it must not infer an edit from a topic description or historical timeline. The
 writer's check is technical provenance, not an independent editorial review.
 No worksheet, design comparison, audit,
 independent review, scoring gate, or final editorial PASS is required for this default
-route. AssemblyAI word times are locators, not certified edit frames.
+route. Deepgram word times are locators, not certified edit frames.
 
 When a selection is recompiled after a boundary conflict or editorial change, save
 the changed design at a new revision path and run
@@ -382,7 +363,7 @@ evidence cases. Precedents inform a decision; they do not dictate a beat pattern
 Design from the verified complete interaction and targeted performance map. Use
 source listening during design when wording, attribution, a pause, reaction or
 performed ending changes the editorial decision. Run the one independent v4 review on the
-resolved, reconciled words. AssemblyAI word times locate selected
+resolved, reconciled words. Deepgram word times locate selected
 phrases; they are not certified frame boundaries. See the contract for the staged handoff.
 
 ## The editorial pass comes before the plan
@@ -610,7 +591,7 @@ repetition or a tangent merely to obtain an `OK` seam.
 
 ## Verify and execute
 
-→ Use skill: `long-form-ingest` for AssemblyAI-first transcription, speaker turns and
+→ Use skill: `long-form-ingest` for Deepgram transcription, speaker turns and
 complete interaction indexing. Verify the entire candidate region
 against audio, including excluded branches and suspicious gaps. Preserve raw ASR and a
 separate corrected word file with an evidence log. A plausible contextual substitution

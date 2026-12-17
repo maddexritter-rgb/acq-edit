@@ -15,12 +15,12 @@ import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-KEYS = ('ASSEMBLYAI_API_KEY', 'GEMINI_API_KEY')
+KEYS = ('DEEPGRAM_API_KEY',)
 
 
 def save_keys(root, values):
     if not isinstance(values, dict) or set(values) - set(KEYS):
-        raise ValueError('Use the two labeled key fields.')
+        raise ValueError('Use the Deepgram key field.')
     if any(not isinstance(v, str) or len(v) > 4096 or any(c.isspace() for c in v.strip()) for v in values.values()):
         raise ValueError('Paste only the key, without spaces or extra text.')
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -38,7 +38,7 @@ def save_keys(root, values):
             if value.strip():
                 data[key] = value.strip()
         if any(not isinstance(data.get(key), str) or not data[key].strip() for key in KEYS):
-            raise ValueError('Please add both keys. Blank fields keep keys already saved.')
+            raise ValueError('Enter your Deepgram API key.')
         fd, name = tempfile.mkstemp(prefix='.credentials-', dir=root)
         try:
             with os.fdopen(fd, 'w') as out:
@@ -55,10 +55,9 @@ PAGE = '''<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Connect ACQ Edit</title>
 <style nonce="NONCE">body{background:#111318;color:#f5f5f5;font:17px system-ui;margin:0;padding:36px 20px}main{max-width:480px;margin:5vh auto;background:#1c2028;padding:32px;border-radius:20px}h1{font-size:30px}p{color:#bac3d0;line-height:1.5}label{display:block;margin:24px 0 8px;font-weight:650}input{box-sizing:border-box;width:100%;padding:14px;border:1px solid #626d80;border-radius:8px;background:#111318;color:white;font:inherit}a{color:#a6c5ff}button{padding:13px 20px;border:0;border-radius:8px;font:inherit;cursor:pointer;margin:24px 8px 0 0;background:#bdd4ff;color:#101827}button.secondary{background:#343b49;color:white}small{display:block;margin-top:8px;color:#bac3d0}#status{min-height:48px}</style>
-<main><h1>Connect your editing tools</h1><p>Paste your two keys below. They stay on this Mac and are not sent to your chat. No files to edit.</p>
-<form id="form"><label for="assembly">AssemblyAI key</label><input id="assembly" name="ASSEMBLYAI_API_KEY" type="password" autocomplete="off" spellcheck="false" maxlength="4096"><small>Finds spoken words and their timing. <a href="https://www.assemblyai.com/dashboard" target="_blank" rel="noreferrer">Get your key ↗</a></small>
-<label for="gemini">Gemini key</label><input id="gemini" name="GEMINI_API_KEY" type="password" autocomplete="off" spellcheck="false" maxlength="4096"><small>Helps inspect video and audio. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Get your key ↗</a></small>
-<p>Already connected? Leave a field blank to keep its saved key.</p><button id="save">Save keys</button><button class="secondary" type="button" id="cancel">Cancel</button></form><p id="status" role="status" aria-live="polite"></p></main>
+<main><h1>Connect your editing tools</h1><p>Paste your Deepgram API key below. It stays on this Mac and is never sent to chat. No files to edit.</p>
+<form id="form"><label for="deepgram">Deepgram API key</label><input id="deepgram" name="DEEPGRAM_API_KEY" type="password" autocomplete="off" spellcheck="false" maxlength="4096"><small>Finds spoken words and their timing. <a href="https://console.deepgram.com/" target="_blank" rel="noreferrer">Get your key ↗</a></small>
+<p>Already connected? Leave a field blank to keep its saved key.</p><button id="save">Save key</button><button class="secondary" type="button" id="cancel">Cancel</button></form><p id="status" role="status" aria-live="polite"></p></main>
 <script nonce="NONCE">
 const token=location.hash.slice(1);history.replaceState(null,'','/');
 const form=document.getElementById('form'),status=document.getElementById('status');
@@ -86,7 +85,7 @@ def form_page(title, introduction, fields):
                      + '</small>'
                      for key, label, help_text, url in fields)
     page = PAGE.replace('Connect your editing tools', html.escape(title)).replace(
-        'Paste your two keys below. They stay on this Mac and are not sent to your chat. No files to edit.', html.escape(introduction))
+        'Paste your Deepgram API key below. It stays on this Mac and is never sent to chat. No files to edit.', html.escape(introduction))
     return re.sub(r'(?<=<form id="form">).*?(?=<p>Already connected)', lambda _: markup, page, flags=re.S)
 
 
@@ -143,7 +142,7 @@ def make_server(root, page=PAGE, saver=save_keys):
             except OSError:
                 self.reply(500, 'Could not save locally. Ask your agent to check local file access.'); return
             self.server.result = 'saved'
-            self.reply(200, 'Keys saved! You can close this window. Your agent will check the connections next.')
+            self.reply(200, 'Key saved! You can close this window. Your agent will check the connection next.')
 
     server = HTTPServer(('127.0.0.1', 0), Handler)
     server.address = '127.0.0.1:' + str(server.server_port)
@@ -154,7 +153,7 @@ def make_server(root, page=PAGE, saver=save_keys):
 
 def run_browser(root, page=PAGE, saver=save_keys, no_open=False):
     server, url = make_server(root, page, saver)
-    print('Paste your keys into the local setup form, then click Save keys:\n' + url, flush=True)
+    print('Paste your Deepgram key into the local setup form, then click Save key:\n' + url, flush=True)
     try:
         if not no_open:
             try:
@@ -182,7 +181,7 @@ def main():
         save_keys(args.home, {key: getpass.getpass(key + ' (blank keeps current): ') for key in KEYS})
     else:
         run_browser(args.home, no_open=args.no_open)
-    print('Keys saved locally with mode 0600. Values were not printed.')
+    print('Key saved locally with mode 0600. Values were not printed.')
 
 
 if __name__ == '__main__':

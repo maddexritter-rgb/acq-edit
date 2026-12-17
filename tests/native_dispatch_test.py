@@ -16,17 +16,17 @@ class NativeDispatchTests(unittest.TestCase):
         folder=tempfile.TemporaryDirectory();self.addCleanup(folder.cleanup);self.root=Path(folder.name)
         (self.root/'10_WORK').mkdir()
         self.config=self.root/'config.json';self.config.write_text('{}')
-        self.project=self.root/'project.json';self.project.write_text(json.dumps({'id':'fixture','root':str(self.root),'backend':'resolve'}))
+        self.project=self.root/'project.json';self.project.write_text(json.dumps({'id':'fixture','root':str(self.root),'backend':'filmcraft'}))
         self.packet=self.root/'10_WORK/packet.json';self.packet.write_text('{}')
 
-    def call(self,action,backend='resolve',packet=None):
+    def call(self,action,backend='filmcraft',packet=None):
         return native.execute(action,backend,self.config,self.project,packet or self.packet)
 
     def test_backend_mismatch_never_imports_an_adapter(self):
         with patch.object(native.importlib,'import_module') as load:
-            for backend in ['filmcraft','premiere']:
+            for backend in ['resolve','premiere']:
                 for action in ['compile','captions','reference','inspect','open','build','revise','render']:
-                    with self.subTest(backend=backend,action=action),self.assertRaisesRegex(RuntimeError,'Backend is fixed'):self.call(action,backend)
+                    with self.subTest(backend=backend,action=action),self.assertRaisesRegex(RuntimeError,'Only FilmCraft'):self.call(action,backend)
             load.assert_not_called()
         self.assertFalse((self.root/'10_WORK/native.lock').exists())
 
@@ -39,13 +39,13 @@ class NativeDispatchTests(unittest.TestCase):
             load.assert_not_called()
 
     def test_native_call_imports_only_selected_adapter_under_project_lock(self):
-        adapter=Mock();adapter.inspect.return_value={'selected':'resolve'}
+        adapter=Mock();adapter.inspect.return_value={'selected':'filmcraft'}
         def factory(config):
             with (self.root/'10_WORK/native.lock').open('a') as lock:
                 with self.assertRaises(BlockingIOError):fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
             return adapter
         with patch.object(native.importlib,'import_module',return_value=types.SimpleNamespace(Adapter=factory)) as load:
-            self.assertEqual(self.call('inspect'),{'selected':'resolve'});load.assert_called_once_with('resolve')
+            self.assertEqual(self.call('inspect'),{'selected':'filmcraft'});load.assert_called_once_with('filmcraft')
         adapter.inspect.assert_called_once_with(json.loads(self.project.read_text()),{})
 
     def test_shared_preparation_loads_no_native_adapter(self):
@@ -65,11 +65,11 @@ class NativeDispatchTests(unittest.TestCase):
     def test_reference_preparation_is_shared_for_every_backend(self):
         prepare=Mock(return_value={'humanApproved':False})
         with patch.dict(sys.modules,{'reference_style':types.SimpleNamespace(prepare_plan=prepare)}),patch.object(native.importlib,'import_module') as load:
-            for backend in ['filmcraft','premiere','resolve']:
+            for backend in ['filmcraft']:
                 self.project.write_text(json.dumps({'id':'fixture','root':str(self.root),'backend':backend}))
                 self.assertEqual(self.call('reference',backend),{'humanApproved':False})
             load.assert_not_called()
-        self.assertEqual(prepare.call_count,3)
+        self.assertEqual(prepare.call_count,1)
 
 
 if __name__=='__main__':unittest.main()

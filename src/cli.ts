@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import {driveLinkKind,driveRemote,driveStatus,connectDrive,loginDrive} from './drive-access.js';
 import {sessionPacket,startSession,completeSession,interruptSession} from './session.js';
-import {prepareHandoff,importHandoff} from './handoff.js';
 import {doctor} from './doctor.js';
 import {readSetup,collectSetup,collectNoninteractiveSetup,saveSetup} from './setup.js';
 import {executeNative,reconcileNative,reconcileJob} from './native-operations.js';
@@ -38,18 +37,18 @@ async function main(){
    const saved=await saveSetup(HOME,snapshot,c);
    console.log(saved.changed?'Configuration saved.':'Configuration unchanged.');
    if(saved.backup)console.log(`Previous configuration preserved at ${saved.backup}`);
-   console.log('Existing projects retain their storage, backend and agent. Run credentials to enter API keys privately, then doctor.');
+   console.log('Existing projects retain their storage, backend and agent. Run credentials to enter your Deepgram API key privately, then doctor.');
   }finally{rl.close()}return;
  }
  if(command==='skills'){const {spawn}=await import('node:child_process');await new Promise<void>((resolve,reject)=>{const child=spawn('python3',[path.join(ROOT,'scripts','agent_skills.py'),...args],{stdio:'inherit'});child.on('error',reject);child.on('close',code=>code===0?resolve():reject(new Error('Skill registration needs attention')))});return}
  if(command==='credentials'){const {spawn}=await import('node:child_process');await new Promise<void>((resolve,reject)=>{const child=spawn('python3',[path.join(ROOT,'scripts','credentials.py'),process.env.ACQ_EDIT_CREDENTIALS_HOME||HOME,...args],{stdio:'inherit'});child.on('error',reject);child.on('close',code=>code===0?resolve():reject(new Error('Credential entry failed')))});return}
- if(['help','--help','-h'].includes(command||'')||!command){console.log(`ACQ Edit\nsetup [backend] [agent]\ncredentials\nskills <list|install|check> [--agent codex|claude|both] [--scope workspace|user] [--only skill-name ...] [--update-owned]\ndoctor\nproject <title>\nprojects\nopen <project-id>\nsource <project-id> <file>\nyoutube <project-id> <url>\ndrive-status\ndrive-login\ndrive-connect <connection-name>\ndrive <project-id> <file-or-folder-url> [rclone-remote]\ndrive-folder <project-id> <folder-url> [rclone-remote]\ndrive-batches <project-id>\ndrive-resume <batch-id> [--retry-failed]\ndrive-abandon <batch-id> <evidence.json>\nnative-operations <project-id>\nnative-reconcile <operation-id> <evidence.json>\nintakes <project-id>\nintake-abandon <intake-id> <evidence.json>\nintake-recover <intake-id>\nbrain <project-id> <request.json>\nbuild <project-id> [--export] <request>\nsession-start <job-id>\nsession-packet <job-id>\nsession-interrupt <job-id> <inspection.json>\nsession-complete <job-id> <result.json>\nhandoff <source-project> <destination-editor> <plan.json>\nhandoff-import <checkpoint.json>\nclip <project-id> <title>\npublish <project-id> <render-receipt.json>\nserve [--no-worker]\nreconcile <job-id> <ready|failed> <evidence-path>\nnative <project-id> <compile|captions|reference|inspect|open|build|revise|render|complete> <packet.json>\n`);return}
+ if(['help','--help','-h'].includes(command||'')||!command){console.log(`ACQ Edit\nsetup [filmcraft] [agent]\ncredentials\nskills <list|install|check> [--agent codex|claude|both] [--scope workspace|user] [--only skill-name ...] [--update-owned]\ndoctor\nproject <title>\nprojects\nopen <project-id>\nsource <project-id> <file>\nyoutube <project-id> <url>\ndrive-status\ndrive-login\ndrive-connect <connection-name>\ndrive <project-id> <file-or-folder-url> [rclone-remote]\ndrive-folder <project-id> <folder-url> [rclone-remote]\ndrive-batches <project-id>\ndrive-resume <batch-id> [--retry-failed]\ndrive-abandon <batch-id> <evidence.json>\nnative-operations <project-id>\nnative-reconcile <operation-id> <evidence.json>\nintakes <project-id>\nintake-abandon <intake-id> <evidence.json>\nintake-recover <intake-id>\nbrain <project-id> <request.json>\nbuild <project-id> [--export] <request>\nsession-start <job-id>\nsession-packet <job-id>\nsession-interrupt <job-id> <inspection.json>\nsession-complete <job-id> <result.json>\nclip <project-id> <title>\npublish <project-id> <render-receipt.json>\nserve [--no-worker]\nreconcile <job-id> <ready|failed> <evidence-path>\nnative <project-id> <compile|captions|reference|inspect|open|build|revise|render|complete> <packet.json>\n`);return}
  if(command==='doctor'){
   try{const checks=await doctor(await config());output(checks);if(!checks.readiness.ready)process.exitCode=1;}
   catch{output({readiness:{ready:false,blocking:[{check:'configuration',repair:'Run setup to create a valid readable toolkit configuration, then rerun doctor.'}],optional:[],qualification:'Local prerequisite checks only; configuration could not be inspected.'}});process.exitCode=1;}
   return;
  }
- const c=await config();process.env.PATH=path.dirname(c.python)+path.delimiter+path.dirname(process.execPath)+path.delimiter+(process.env.PATH||'');const store=new Store(path.join(HOME,'state.sqlite'));
+ const c=await config();process.env.PATH=path.dirname(c.python)+path.delimiter+path.dirname(process.execPath)+path.delimiter+(process.env.PATH||'');const store=new Store(path.join(HOME,'state.sqlite'),'filmcraft');
  if(command==='serve'){
   invariant(args.every(a=>a==='--no-worker'),'Use serve [--no-worker]');
   const release=await serviceLock(HOME);const room=serve(store,c,args.includes('--no-worker')?false:'session');room.server.listen(c.port,'127.0.0.1',()=>console.log(`Review room: http://127.0.0.1:${c.port}/session?token=${room.token}`));
@@ -57,11 +56,9 @@ async function main(){
  }
  try{
  switch(command){
- case 'handoff':invariant(args[1]==='filmcraft'||args[1]==='premiere','Choose destination editor');invariant(args[2],'Frozen plan required');output(await prepareHandoff(store,c,args[0]!,{destination:args[1],planPath:path.resolve(args[2])}));break;
- case 'handoff-import':invariant(args[0],'Checkpoint required');output(await importHandoff(store,c,path.resolve(args[0])));break;
  case 'project':invariant(args[0],'Project title required');output(await createProject(store,c.storageRoot,args.join(' '),c.backend,c.agent));break;
  case 'projects':output(store.projects());break;
- case 'open':output(await exportState(store,args[0]!));console.log(store.project(args[0]!).backend==='premiere'?'Use native open with the latest verified reopen packet to open the saved editable timeline. Preserve unrelated projects.':'Run acq-edit serve to reopen the review room.');break;
+ case 'open':output(await exportState(store,args[0]!));console.log('Run acq-edit serve to reopen the review room.');break;
  case 'brain':{
   const p=store.project(args[0]!);invariant(args[1],'Brain request JSON required');const request=await containedFile(p.root,path.resolve(args[1]!));
   const jobId=process.env.ACQ_EDIT_JOB_ID;if(jobId){const j=store.job(jobId);invariant(j.projectId===p.id&&['editing','rendering'].includes(j.state),'Brain request belongs to another or inactive job');}

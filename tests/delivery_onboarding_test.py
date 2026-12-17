@@ -146,32 +146,13 @@ class DeliveryOnboarding(unittest.TestCase):
                 return super().get(path)
         self.assertFalse(connect.check(self.root, Changing, Monday)['ready'])
 
-    def test_standard_onboarding_launches_credentials_then_frame_login(self):
-        with patch.object(onboard, 'HOME', self.root), patch.object(onboard, 'execute') as execute:
-            onboard.delivery_connections()
-        commands = execute.call_args_list
-        self.assertEqual(len(commands), 2)
-        self.assertEqual(Path(commands[0].args[0][1]).name, 'connect.py')
-        self.assertEqual(commands[0].args[0][2], 'credentials')
-        self.assertEqual(Path(commands[1].args[0][1]).name, 'setup_frameio_oauth.py')
-
-    def test_existing_connections_are_not_prompted_again(self):
-        delivery = self.root / 'delivery'
-        connect.save_credentials(delivery, VALUES)
-        (delivery/'frameio/token.json').write_text('{}')
-        with patch.object(onboard, 'HOME', self.root), patch.object(onboard, 'execute') as execute:
-            onboard.delivery_connections()
-        execute.assert_not_called()
-
-    def test_onboarding_checkpoint_records_pending_then_verified(self):
-        from subprocess import CompletedProcess
-        for ready in (False, True):
-            output = CompletedProcess([], 0 if ready else 2, stdout=json.dumps({'ready': ready}), stderr='')
-            with patch.object(onboard, 'ROOT', self.root), patch.object(onboard.subprocess, 'run', return_value=output), contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(onboard.finish_delivery(), ready)
-            state = json.loads((self.root / '.local/onboarding.json').read_text())
-            self.assertEqual(state['steps']['delivery'], 'read-verified' if ready else 'pending')
-            self.assertNotIn('engine', state['steps'])
+    def test_old_setup_actions_are_rejected_before_any_connections(self):
+        for action in ('delivery','premiere','premiere-panel','resolve'):
+            with patch.object(sys,'argv',['onboard',action]), patch.object(onboard,'execute') as run, contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as result:
+                    onboard.main()
+                self.assertEqual(result.exception.code,2)
+                run.assert_not_called()
 
 
 if __name__ == '__main__': unittest.main()

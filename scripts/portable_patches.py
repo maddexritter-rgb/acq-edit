@@ -6,7 +6,7 @@ OVERRIDES = {'footage-fetch/SKILL.md', 'footage-fetch/scripts/gdrive_pull.sh', '
 
 def dense_tracking_patch(text, relative):
  changes=[]
- for filename,label in [('dense-tracking-patch.json','dense-native-tracking-defaults'),('premiere-dense-tracking-patch.json','premiere-dense-native-tracking'),('premiere-camera-split-patch.json','premiere-native-camera-split')]:
+ for filename,label in [('dense-tracking-patch.json','dense-native-tracking-defaults'),('premiere-dense-tracking-patch.json','premiere-dense-native-tracking'),('premiere-camera-split-patch.json','premiere-native-camera-split'),('deepgram-patch.json','deepgram-transcription')]:
   patch=json.loads((Path(__file__).with_name('portable_snippets')/filename).read_text()).get(relative)
   if not patch:continue
   if hashlib.sha256(text.encode()).hexdigest()!=patch['beforeSha256']:raise ValueError('Dense tracking patch needs upstream reconciliation: '+relative)
@@ -49,20 +49,15 @@ def portable_distribution(text,relative):
   text=text.replace(old,"'status': 'PROPOSED'")
   text=text.replace('(MFA end {olo:.3f})','(locator end {olo:.3f})').replace('(MFA start {ihi:.3f})','(locator start {ihi:.3f})')
   changes.append({'patch':'seam-proposals-never-claim-inspection'})
- if relative=='_shared/gemini_audio.py':
-  start=text.index("def credential(slot='paid'):")
-  end=text.index('\n\ndef encode_mp3(',start)
-  text=text[:start]+'''def credential(slot='paid'):
-    import os
-    names = {'paid': 'GEMINI_API_KEY', 'fallback': 'GEMINI_FALLBACK_API_KEY'}
-    if slot not in names:
-        raise ValueError('Unknown Gemini credential slot')
-    key = os.environ.get(names[slot], '').strip()
-    if not key:
-        raise ValueError('Configure '+names[slot]+' through toolkit credentials')
-    return key
-'''+text[end:]
-  changes.append({'patch':'toolkit-gemini-listener-credentials'})
+ if relative in ('_shared/gemini_audio.py','assembly-design/scripts/review_audio.py'):
+  start=text.index('def credential(')
+  end=text.index('def encode_mp3(' if relative.startswith('_shared/') else 'def save(',start)
+  text=text[:start]+"""def credential(slot='paid'):
+    raise ValueError("Cloud audio review disabled. Use local evidence.")
+
+
+"""+text[end:]
+  changes.append({'patch':'disable-cloud-audio-credentials'})
  if relative=='_shared/premiere_bridge.py':
   old="if self.host_version not in ('26.3.0', '27.0.0'):"
   if text.count(old)!=1:raise ValueError('Premiere exact-host validation changed')

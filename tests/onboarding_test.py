@@ -45,7 +45,7 @@ class Onboarding(unittest.TestCase):
             result=subprocess.run([sys.executable,str(package/'scripts/acq_edit.py'),'onboard','guide'],env=env,cwd=d,capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stderr)
             version=json.loads((package/'release.json').read_text())['version']
-            runtime=home/'Library/Application Support/ACQ Edit/versions'/version
+            runtime=home/'Library/Application Support/ACQ Edit/versions'/(version+'-filmcraft')
             self.assertIn(str(runtime),result.stdout)
             for name in ['AGENTS.md','CLAUDE.md','docs/ONBOARDING.md']:
                 self.assertEqual((runtime/name).read_bytes(),(package/name).read_bytes())
@@ -124,13 +124,16 @@ class Onboarding(unittest.TestCase):
 
 if __name__=='__main__':unittest.main()
 
-class TwoEditors(unittest.TestCase):
-    def test_separate_engine_runtimes_and_fresh_repair_preserve_original(self):
+class FilmCraftRuntime(unittest.TestCase):
+    def test_fresh_repair_preserves_original_and_rejects_other_editors(self):
         with tempfile.TemporaryDirectory() as d:
             base=Path(d);package=base/'package';package.mkdir();(package/'release.json').write_text('{"version":"0.2.0-test"}');(package/'code.txt').write_text('same shared source')
-            film=user_runtime(package,base,'filmcraft');prem=user_runtime(package,base,'premiere');repair=user_runtime(package,base,'premiere',fresh=True)
-            self.assertNotEqual(film,prem);self.assertNotEqual(prem,repair)
-            self.assertEqual((film/'code.txt').read_bytes(),(prem/'code.txt').read_bytes());self.assertTrue(prem.exists())
+            film=user_runtime(package,base,'filmcraft')
+            repair=user_runtime(package,base,'filmcraft',fresh=True)
+            self.assertNotEqual(film,repair)
+            self.assertEqual((film/'code.txt').read_bytes(),(repair/'code.txt').read_bytes())
+            for editor in ('premiere','resolve'):
+                with self.assertRaises(ValueError): user_runtime(package,base,editor)
     def test_legacy_config_is_adopted_without_rewriting_or_moving(self):
         from acq_edit import engine_registry
         with tempfile.TemporaryDirectory() as d:

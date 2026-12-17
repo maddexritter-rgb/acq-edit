@@ -40,6 +40,7 @@ test('default build succeeds with a missing CLI and returns a usable session pac
  await writeFile(path.join(root,'config.json'),JSON.stringify({backend,agent:'claude',agentCommand:path.join(root,'missing-claude'),python:'/missing/python',storageRoot:root,port:4317}));
  const env={...process.env,ACQ_EDIT_HOME:root};
  const run=async(...args)=>JSON.parse((await execute(process.execPath,[path.resolve('dist/cli.js'),...args],{env})).stdout);
+ if(backend==='premiere'){await assert.rejects(run('build','p','Build this clip'),/FilmCraft/);assert.equal(s.jobs('p').length,0);continue;}
  const packet=await run('build','p','Build this clip');assert.equal(packet.job.execution,'session');assert.equal(packet.job.state,'queued');
  assert.equal(packet.job.completion,backend==='premiere'?'editable-project':'rendered-review');
  assert.equal(JSON.parse(await readFile(packet.packet)).job.id,packet.job.id);

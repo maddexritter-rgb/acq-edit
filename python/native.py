@@ -13,6 +13,7 @@ from common import read,inside,require
 
 def execute(action,backend,config_path,project_path=None,packet_path=None):
     require(action != 'hooks', 'Opening text hooks have been removed from this toolkit')
+    require(backend=='filmcraft','Only FilmCraft is supported')
     config=read(config_path)
     if config.get('python'):os.environ['ACQ_EDIT_SHARED_PYTHON']=config['python']
     if action=='doctor':return importlib.import_module(backend).Adapter(config).doctor()
@@ -58,7 +59,7 @@ def execute(action,backend,config_path,project_path=None,packet_path=None):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('action',choices=['doctor','compile','captions','hooks','reference','inspect','open','build','revise','render','complete','reconcile'])
-    parser.add_argument('--backend',choices=['filmcraft','premiere','resolve'],required=True)
+    parser.add_argument('--backend',choices=['filmcraft'],required=True)
     parser.add_argument('--config',required=True)
     parser.add_argument('--project');parser.add_argument('--packet')
     args=parser.parse_args()

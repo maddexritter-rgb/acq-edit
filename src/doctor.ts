@@ -51,9 +51,8 @@ export async function doctor(c:Config,tools:DoctorTools={}){
  try{secrets=await (tools.secrets||secretEnv)()}
  catch{secretsValid=false;issue('credentials-file','Repair your private credentials file ownership, mode 0600 and JSON format, or rerun credentials.');}
  const secretValues={...env,...secrets};
- checks.credentials={assemblyAI:!!secretValues.ASSEMBLYAI_API_KEY?.trim(),gemini:!!secretValues.GEMINI_API_KEY?.trim(),fileReadable:secretsValid};
- if(!checks.credentials.assemblyAI)issue('assemblyAI','Run credentials to supply your own AssemblyAI API key.');
- if(!checks.credentials.gemini)issue('gemini','Run credentials to supply your own Gemini API key.');
+ checks.credentials={deepgram:!!secretValues.DEEPGRAM_API_KEY?.trim(),fileReadable:secretsValid};
+ if(!checks.credentials.deepgram)issue('deepgram','Run credentials to supply your Deepgram API key.');
  // Keep raw child failures private: an invalid configuration can echo secret content.
  checks.skills={ready:false};
  checks.framing={ready:false};

@@ -45,11 +45,14 @@
       "path": "_shared/asr.py",
       "source": "canonical-skills/_shared/asr.py",
       "source_sha256": "b04607d58497a47f402fa80e1d4faafefc44b9f8023bae5a650bbd01dc908f27",
-      "distribution_sha256": "9fb11550ad3dd6dc566fe5176ca91bb13b161dd0ae9d22f6baabf4317d35915b",
-      "bytes": 12616,
+      "distribution_sha256": "150367153aead618f70f162d262f74509f4ae685d4f40fa1983c9f85a72649ab",
+      "bytes": 8914,
       "transforms": [
         {
           "patch": "team-onboarding-provider-routing"
+        },
+        {
+          "patch": "deepgram-transcription"
         }
       ]
     },
@@ -128,11 +131,11 @@
       "path": "_shared/gemini_audio.py",
       "source": "canonical-skills/_shared/gemini_audio.py",
       "source_sha256": "22972015841483ea9300a05fc4d7ef2bf0a8e0adc0eac357eafef32bbb8716bf",
-      "distribution_sha256": "b4e2bde12786fbb1af332f6fc69669c2293e9b385d940c5d4825aca2359ff09e",
-      "bytes": 7200,
+      "distribution_sha256": "68567df610eb3c9354a69d40d10c1b6b0fcf6e876bd5aada356ec4821679162f",
+      "bytes": 6933,
       "transforms": [
         {
-          "patch": "toolkit-gemini-listener-credentials"
+          "patch": "disable-cloud-audio-credentials"
         }
       ]
     },
@@ -417,11 +420,14 @@
       "path": "edit/SKILL.md",
       "source": "canonical-skills/edit/SKILL.md",
       "source_sha256": "614fe5d4831ff588112600dc140f7fa0380255a51d1ecb76db50c20f626f2e11",
-      "distribution_sha256": "71af5704fb17b421f9cdf3b725e9afdb06839c2f1a70d84d8ffe3348b7bc683d",
-      "bytes": 15636,
+      "distribution_sha256": "7f59468017814a567d9dc1111e90b4d5eb2eae557c4d2d602b61c2731404aa2e",
+      "bytes": 15626,
       "transforms": [
         {
           "patch": "remove-text-hook-route"
+        },
+        {
+          "patch": "deepgram-transcription"
         }
       ]
     },
@@ -1655,12 +1661,15 @@
       "path": "assembly-design/SKILL.md",
       "source": "canonical-skills/assembly-design/SKILL.md",
       "source_sha256": "e6c3fbd51e59c1c3469ee9cecca07f940909368ff4314667ccc90e66d49d8375",
-      "distribution_sha256": "bd7fa1eff421377a94e5190df17b9a5227113e8e3ad1f18770f0501220fd0c8a",
-      "bytes": 46035,
+      "distribution_sha256": "636de866dd2e4df4fbdae5c41824520792a1a3b6c7101a00f211ae202f70de9b",
+      "bytes": 44546,
       "transforms": [
         {
           "patch": "l1-short-form-calibration-2026-10-26",
           "scope": "repository-editorial-brief"
+        },
+        {
+          "patch": "deepgram-transcription"
         }
       ]
     },
@@ -2018,9 +2027,13 @@
       "path": "assembly-design/scripts/review_audio.py",
       "source": "canonical-skills/assembly-design/scripts/review_audio.py",
       "source_sha256": "d17bf64e6b98db7a1669fa67f2816c5a41ee55afd7c7578c1e6d4299dfb7f43c",
-      "distribution_sha256": "d17bf64e6b98db7a1669fa67f2816c5a41ee55afd7c7578c1e6d4299dfb7f43c",
-      "bytes": 5513,
-      "transforms": []
+      "distribution_sha256": "63b13f4aff2fa2b6096f317124e98fb75cf53fa19f06117d5abce81d742c3c2a",
+      "bytes": 4997,
+      "transforms": [
+        {
+          "patch": "disable-cloud-audio-credentials"
+        }
+      ]
     },
     {
       "path": "assembly-design/scripts/script_cut.py",
@@ -2291,9 +2304,13 @@
       "path": "long-form-ingest/SKILL.md",
       "source": "canonical-skills/long-form-ingest/SKILL.md",
       "source_sha256": "173510b2ba417fc02074c38eb5b2b6bf73316fb1030c742b67d04a861a30af37",
-      "distribution_sha256": "173510b2ba417fc02074c38eb5b2b6bf73316fb1030c742b67d04a861a30af37",
-      "bytes": 8015,
-      "transforms": []
+      "distribution_sha256": "d8f4d179c25948d8c2e8e37138f5dfa824b8c219d11f11e2e33962b84f453821",
+      "bytes": 6538,
+      "transforms": [
+        {
+          "patch": "deepgram-transcription"
+        }
+      ]
     },
     {
       "path": "long-form-ingest/scripts/delivery_map.py",
@@ -3777,11 +3794,14 @@
       "path": "caption-clips/scripts/transcribe.py",
       "source": "canonical-skills/caption-clips/scripts/transcribe.py",
       "source_sha256": "730e8c006aec03e1a6522648db4852e9c9e59c88eba069d4e977bedbfcece8a5",
-      "distribution_sha256": "84c3d5ac95be0675144e6804e29edf6d9aa9a5ecccc7a91c9b0bfc66a9b64f00",
-      "bytes": 4915,
+      "distribution_sha256": "c384a26ab03ffe43f6fe4a09c20c6078c4e383bcc943ce54ee8a25e791e69050",
+      "bytes": 4905,
       "transforms": [
         {
           "patch": "team-onboarding-provider-routing"
+        },
+        {
+          "patch": "deepgram-transcription"
         }
       ]
     },
@@ -4176,9 +4196,13 @@
       "path": "watch/SKILL.md",
       "source": "canonical-skills/watch/SKILL.md",
       "source_sha256": "7ba82b834ff3c39b453b5d1933994f8495af78043053ff816f368d88077159d5",
-      "distribution_sha256": "7ba82b834ff3c39b453b5d1933994f8495af78043053ff816f368d88077159d5",
-      "bytes": 6974,
-      "transforms": []
+      "distribution_sha256": "f62bfc74799dd810d7604db51fa83acd2162a3f355f0772a65dbe40ac5a44ea9",
+      "bytes": 6565,
+      "transforms": [
+        {
+          "patch": "deepgram-transcription"
+        }
+      ]
     },
     {
       "path": "watch/scripts/_util.py",

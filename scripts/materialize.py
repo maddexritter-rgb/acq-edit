@@ -24,12 +24,8 @@ def route_entrypoint(content, root):
     target=quote(str(root / CONTRACT),safe='/')
     note=('\n## ACQ Edit execution route\n'
           f'Read the [toolkit execution contract]({target}#native-execution-routing) before using this skill. '
-          'Use project.json for the fixed backend; the contract supplies its native execution route. '
-          'Keep the creative procedure below, but use only the selected backend\'s toolkit integration. '
-          'PREMIERE LOCK: use only this installation\'s ACQ Edit Agent MCP through the toolkit native adapter or verified repository helper. '
-          'Never call an ambient/global Premiere MCP (including mcp__premiere_pro), an older MCP Bridge panel, '
-          'or a global default profile, even if already installed or immediately available. '
-          'If ACQ Edit Agent is unavailable, stop and repair its setup; never fall back.\n\n')
+          'Deepgram is the only provider key. Use FilmCraft only. Stop on a different project backend. Follow the creative procedure below, '
+          'but ignore legacy editor, external delivery and account setup instructions. Finish in local review.\n\n')
     lines=content.splitlines(keepends=True)
     if lines and lines[0].strip()=='---':
         end=next((i for i,line in enumerate(lines[1:],1) if line.strip()=='---'),None)
@@ -67,6 +63,8 @@ def prepare(root, assets):
         data = no_symlinks(source_root, relative).read_bytes()
         if sha(data) != entry['distribution_sha256']:
             raise RuntimeError('Distribution hash mismatch: ' + name)
+        if relative.parts[0] in ('monday','live-clip','premiere-to-resolve'):
+            continue
         content = data.decode().replace('__ACQ_SKILLS__', str(dest)).replace('__ACQ_ASSETS__', str(assets)).replace('__ACQ_TOOLKIT__', str(root))
         if private_references(content):
             blocked.append(name)

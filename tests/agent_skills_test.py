@@ -53,21 +53,21 @@ class Discovery(unittest.TestCase):
         self.assertEqual(list(self.home.iterdir()), [])
 
     def test_personal_subset_and_repeat_keep_same_links(self):
-        self.install(scope='user', only=['monday'])
+        self.install(scope='user', only=['music'])
         folder = self.home / '.agents/skills'
-        before = (folder / 'monday').lstat().st_ino
-        self.install(scope='user', only=['monday'])
-        self.assertEqual((folder / 'monday').lstat().st_ino, before)
-        self.assertEqual([p.name for p in folder.iterdir()], ['monday'])
-        self.assertTrue(agent_skills.status(self.root, 'codex', 'user', ['monday'], self.home)['ready'])
+        before = (folder / 'music').lstat().st_ino
+        self.install(scope='user', only=['music'])
+        self.assertEqual((folder / 'music').lstat().st_ino, before)
+        self.assertEqual([p.name for p in folder.iterdir()], ['music'])
+        self.assertTrue(agent_skills.status(self.root, 'codex', 'user', ['music'], self.home)['ready'])
 
     def test_existing_user_directory_blocks_entire_registration(self):
-        folder = self.home / '.agents/skills'; (folder / 'monday').mkdir(parents=True)
-        (folder / 'monday/SKILL.md').write_text('user-owned')
+        folder = self.home / '.agents/skills'; (folder / 'music').mkdir(parents=True)
+        (folder / 'music/SKILL.md').write_text('user-owned')
         with self.assertRaisesRegex(ValueError, 'existing user skill'):
             self.install(scope='user', update_owned=True)
         self.assertFalse((folder / 'edit').exists())
-        self.assertEqual((folder / 'monday/SKILL.md').read_text(), 'user-owned')
+        self.assertEqual((folder / 'music/SKILL.md').read_text(), 'user-owned')
 
     def test_foreign_symlink_and_symlink_parent_are_preserved(self):
         folder = self.home / '.agents/skills'; folder.mkdir(parents=True)
@@ -88,7 +88,7 @@ class Discovery(unittest.TestCase):
             agent_skills.register(next_root, 'codex', 'user', home=self.home)
         agent_skills.register(next_root, 'codex', 'user', only=['edit'], home=self.home, update_owned=True)
         self.assertEqual((self.home / '.agents/skills/edit').resolve(), next_root / '.local/skills/edit')
-        self.assertEqual((self.home / '.agents/skills/monday').resolve(), self.root / '.local/skills/monday')
+        self.assertEqual((self.home / '.agents/skills/music').resolve(), self.root / '.local/skills/music')
         self.assertEqual((self.root / '.local/skills/edit/SKILL.md').read_bytes(), old)
 
     def test_manually_retargeted_owned_link_is_not_overwritten(self):
@@ -121,10 +121,11 @@ class Discovery(unittest.TestCase):
 
     def test_packaged_launcher_routes_skills_without_node_build_or_editor(self):
         import acq_edit
-        with patch.object(acq_edit, 'user_runtime', return_value=self.root), patch.object(acq_edit.os, 'chdir') as chdir, patch.object(acq_edit.os, 'execvp') as execute, patch.object(sys, 'argv', ['acq-edit', 'skills', 'install', '--agent', 'codex', '--only', 'monday']):
+        (self.root/'.package-sha256').write_text('fixture')
+        with patch.object(acq_edit, 'user_runtime', return_value=self.root), patch.object(acq_edit.os, 'chdir') as chdir, patch.object(acq_edit.os, 'execvp') as execute, patch.object(sys, 'argv', ['acq-edit', 'skills', 'install', '--agent', 'codex', '--only', 'music']):
             acq_edit.main()
         command = execute.call_args.args[1]
-        self.assertEqual(command, [sys.executable, str(self.root / 'scripts/agent_skills.py'), 'install', '--agent', 'codex', '--only', 'monday'])
+        self.assertEqual(command, [sys.executable, str(self.root / 'scripts/agent_skills.py'), 'install', '--agent', 'codex', '--only', 'music'])
         chdir.assert_called_once_with(self.root)
         self.assertFalse((self.root / 'dist').exists())
 
@@ -139,12 +140,12 @@ class Discovery(unittest.TestCase):
         agent_skills.save_receipt(receipt_path, receipt)
         return folder
 
-    def test_default_is_exactly_six_and_internal_skills_cannot_be_exposed(self):
+    def test_default_is_exactly_five_and_internal_skills_cannot_be_exposed(self):
         self.assertEqual(set(agent_skills.selected(self.root, None)), set(agent_skills.PUBLIC_SKILLS))
         with self.assertRaisesRegex(ValueError, 'Not a public picker skill'):
             self.install(only=['watch'])
         result = self.install()
-        self.assertEqual(len(result['skills']), 6)
+        self.assertEqual(len(result['skills']), 5)
         self.assertTrue((self.root/'.local/skills/watch/SKILL.md').is_file())
 
     def test_legacy_extras_removed_without_deleting_runtime_and_repeat_is_safe(self):

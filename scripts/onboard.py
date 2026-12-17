@@ -116,58 +116,16 @@ def install_brain(bundle):
         with os.fdopen(os.open(token,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as out: out.write(value['token']+'\n')
     return folder
 
-def panel_install(update_owned=False):
-    source = ROOT/'.local/premiere-agent/lab/packages/ACQEditAgentCEP'
-    if not (source/'CSXS/manifest.xml').is_file(): raise ValueError('Run Premiere onboarding first')
-    target = Path.home()/'Library/Application Support/Adobe/CEP/extensions/ACQEditAgentCEP'
-    if target.exists() or target.is_symlink():
-        old = {p.relative_to(target).as_posix():digest(p) for p in target.rglob('*') if p.is_file()}
-        new = {p.relative_to(source).as_posix():digest(p) for p in source.rglob('*') if p.is_file()}
-        if target.is_symlink():raise ValueError('Existing Adobe panel is redirected; preserved.')
-        if old != new:
-            if not update_owned:raise ValueError('Existing Adobe panel differs; preserved. Use onboard premiere-panel --update-owned to upgrade a verified ACQ Edit panel with backup.')
-            current=json.loads((ROOT/'.local/premiere-agent/lab/panel-preparation.json').read_text())
-            current_hashes={key.removeprefix('ACQEditAgentCEP/'):value for key,value in current.get('packageHashes',{}).items() if key.startswith('ACQEditAgentCEP/')}
-            if current.get('cepId')!='com.acqedit.premiere.bridge' or new!=current_hashes or any(p.is_symlink() for p in source.rglob('*')):raise ValueError('New toolkit panel differs from its preparation receipt; preserved')
-            state=ROOT/'.local/onboarding.json'
-            previous=json.loads(state.read_text()).get('previousRuntime') if state.is_file() else None
-            parent=Path.home()/'Library/Application Support/ACQ Edit/versions'
-            prior=Path(previous) if previous else None
-            if not prior or not prior.is_absolute() or prior.is_symlink() or not prior.resolve().is_relative_to(parent.resolve()) or not (prior/'.package-sha256').is_file():
-                raise ValueError('Prior owned runtime is unavailable; existing panel preserved. Inspect its original installation before replacement.')
-            prior_source=prior/'.local/premiere-agent/lab/packages/ACQEditAgentCEP'
-            preparation=json.loads((prior/'.local/premiere-agent/lab/panel-preparation.json').read_text())
-            if preparation.get('cepId')!='com.acqedit.premiere.bridge':raise ValueError('Prior panel identity differs; preserved')
-            expected={key.removeprefix('ACQEditAgentCEP/'):value for key,value in preparation.get('packageHashes',{}).items() if key.startswith('ACQEditAgentCEP/')}
-            if any(p.is_symlink() for p in target.rglob('*')) or any(p.is_symlink() for p in prior_source.rglob('*')) or old!=expected or old!={p.relative_to(prior_source).as_posix():digest(p) for p in prior_source.rglob('*') if p.is_file()}:
-                raise ValueError('Existing panel differs from its owned installation receipt; preserved. Do not overwrite manual changes.')
-            if any((prior/'.local/premiere-agent/lab/runtime'/name).exists() for name in ('writer.lock','reconcile.lock')):raise ValueError('Prior Premiere integration has active native work; finish it before upgrading the panel')
-            backup=Path(os.environ.get('ACQ_EDIT_CREDENTIALS_HOME',str(HOME)))/'panel-backups'/__import__('uuid').uuid4().hex
-            backup.parent.mkdir(parents=True,exist_ok=True)
-            staging=target.parent/('ACQEditAgentCEP-staging-'+__import__('uuid').uuid4().hex)
-            shutil.copytree(source,staging)
-            target.rename(backup)
-            try:staging.rename(target)
-            except OSError:
-                backup.rename(target)
-                raise
-            print('Previous owned ACQ Edit panel backed up at '+str(backup))
-    else:
-        target.parent.mkdir(parents=True, exist_ok=True); shutil.copytree(source,target)
-    print('Panel installed. Open Window > Extensions > ACQ Edit Agent in Premiere, then run acq-edit doctor.')
-    print('If unsigned CEP is disabled, follow docs/ENGINES.md for the host debug setting.')
-
 def verify_connections():
     credential_home=Path(os.environ.get('ACQ_EDIT_CREDENTIALS_HOME',str(HOME)))
     saved = json.loads((credential_home/'credentials.json').read_text()) if (credential_home/'credentials.json').exists() else {}
-    endpoints = {'ASSEMBLYAI_API_KEY':('https://api.assemblyai.com/v2/transcript?limit=1','authorization'),
-                 'GEMINI_API_KEY':('https://generativelanguage.googleapis.com/v1beta/models','x-goog-api-key')}
+    endpoints = {'DEEPGRAM_API_KEY':('https://api.deepgram.com/v1/auth/token','Authorization')}
     results=[]
     for name,(url,header) in endpoints.items():
-        token = os.environ.get(name) or saved.get(name)
+        token = saved.get(name) or os.environ.get(name)
         if not token: results.append({'service':name,'status':'missing'}); continue
         try:
-            with urllib.request.urlopen(urllib.request.Request(url,headers={header:token}),timeout=30) as response:
+            with urllib.request.urlopen(urllib.request.Request(url,headers={header:'Token '+token.strip()}),timeout=30) as response:
                 response.read(1024)  # Never display account/transcript data.
             results.append({'service':name,'status':'read-verified'})
         except urllib.error.HTTPError as e: results.append({'service':name,'status':'billing-required' if e.code==402 else 'failed','http':e.code})
@@ -193,69 +151,10 @@ def ensure_credentials(reenter=False):
     complete = all(isinstance(os.environ.get(key) or saved.get(key), str) and
                    (os.environ.get(key) or saved.get(key)).strip() for key in KEYS)
     if complete and not reenter:
-        print('Reusing saved editing keys. Run onboard verify for a provider read check.')
+        print('Reusing your saved Deepgram key. Run onboard verify for a provider read check.')
         return 'reused'
     execute(['node', 'dist/cli.js', 'credentials'])
     return 'entered'
-
-
-def configure_delivery(state, state_file, stage, defer=False):
-    # A cancelled form is not consent to defer. Only this explicit choice skips it.
-    if defer:
-        state['steps']['delivery'] = 'deferred-by-user'
-        state['status'] = 'editing-configured-delivery-deferred'
-        state['currentStep'] = 'delivery'
-        save(state_file, state)
-        return {'ready': False, 'deferred': True, 'status': state['status']}
-    state['status'] = 'delivery-pending'; state['steps']['delivery'] = 'pending'
-    save(state_file, state)
-    stage('delivery-connections', delivery_connections)
-    check = delivery_check()
-    state['steps']['delivery'] = 'read-verified' if check['ready'] else 'pending'
-    state['status'] = 'delivery-read-verified' if check['ready'] else 'delivery-pending'
-    state['currentStep'] = 'delivery'; save(state_file, state)
-    return check
-
-
-def delivery_connections():
-    """Resume the actual credential/login steps; the agent handles account-page guidance."""
-    owner = ROOT/'distribution/skills/monday/scripts'
-    delivery = Path(os.environ.get('ACQ_EDIT_CREDENTIALS_HOME',str(HOME)))/'delivery'
-    if not all((delivery/name).is_file() for name in ('monday.json', 'frameio/credentials.json')):
-        execute([sys.executable, owner/'connect.py', 'credentials'])
-    if not (delivery/'frameio/token.json').is_file():
-        execute([sys.executable, owner/'setup_frameio_oauth.py'])
-
-
-def delivery_check():
-    command = [sys.executable, str(ROOT/'distribution/skills/monday/scripts/connect.py'), 'check']
-    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
-    try:
-        check = json.loads(result.stdout)
-        if not isinstance(check, dict): raise ValueError('Invalid response')
-    except (ValueError, TypeError):
-        check = {'ready': False, 'status': 'delivery-pending', 'repair': 'Follow the monday onboarding guide and retry.'}
-    check['ready'] = result.returncode == 0 and check.get('ready') is True
-    return check
-
-
-def finish_delivery():
-    """Complete the standard delivery checkpoint without an upload or editor operation."""
-    local = ROOT/'.local'; local.mkdir(exist_ok=True)
-    lock = local/'onboarding.lock'
-    fd = os.open(lock, os.O_WRONLY|os.O_CREAT|os.O_EXCL, 0o600)
-    try:
-        with os.fdopen(fd, 'w') as stream: json.dump({'pid': os.getpid()}, stream)
-        check = delivery_check()
-        state_file = local/'onboarding.json'
-        state = json.loads(state_file.read_text()) if state_file.exists() else {'steps': {}}
-        state['steps']['delivery'] = 'read-verified' if check['ready'] else 'pending'
-        state['status'] = 'delivery-read-verified' if check['ready'] else 'delivery-pending'
-        state['currentStep'] = 'delivery'
-        save(state_file, state)
-        print(json.dumps(check, indent=2))
-        return check['ready']
-    finally: lock.unlink()
 
 
 def register_picker_skills(agent, bundle):
@@ -268,13 +167,11 @@ def register_picker_skills(agent, bundle):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',nargs='?',default='guide',choices=['guide','filmcraft','premiere','status','verify','premiere-panel','delivery'])
+    parser.add_argument('action', nargs='?', default='guide', choices=['guide','filmcraft','status','verify'])
     parser.add_argument('agent',nargs='?',choices=['codex','claude'],default='codex')
     parser.add_argument('--non-interactive', action='store_true', help='Use saved/default settings and explicit --storage-root; key entry remains in the browser')
     parser.add_argument('--storage-root', type=Path)
-    parser.add_argument('--defer-delivery', action='store_true', help='Explicitly configure local editing with delivery deferred; never inferred from cancellation')
-    parser.add_argument('--reenter-keys', action='store_true', help='Open private entry even when both shared keys exist')
-    parser.add_argument('--update-owned',action='store_true',help='Upgrade only a receipt-verified older ACQ Edit panel, preserving a backup')
+    parser.add_argument('--reenter-keys', action='store_true', help='Open private entry even when a Deepgram key exists')
     parser.add_argument('--source-build',action='store_true',help='Explicit FilmCraft source build; requires Rust and build tools')
     a=parser.parse_args()
     if a.action=='guide':
@@ -284,17 +181,15 @@ def main():
         print('Then say: Help me get set up. Read AGENTS.md and docs/ONBOARDING.md, '
               'walk me through one step at a time, and resume any existing progress.')
         print('Your agent will explain the account links and help with questions. '
-              'Your agent opens a local setup page: paste your keys into the boxes and click Save keys.')
+              'Your agent opens a local setup page: paste your Deepgram API key and click Save key.')
         return
     if a.action=='status':
         state=ROOT/'.local/onboarding.json'
         print(state.read_text() if state.exists() else '{"status":"not-started"}')
-        print('Full onboarding includes Frame/Monday sign-in and destination verification. Run onboard delivery after the guided connection steps.'); return
-    if a.action=='delivery': sys.exit(0 if finish_delivery() else 2)
+        return
     from runtime_environment import execution_environment
     os.environ.update(execution_environment())
     if a.action=='verify': sys.exit(0 if verify_connections() else 1)
-    if a.action=='premiere-panel': panel_install(a.update_owned); return
     if sys.platform!='darwin': raise ValueError('This release requires macOS')
     for command in ['node','npm','python3.11','ffmpeg','ffprobe','fc-scan']:
         if not shutil.which(command): raise ValueError('Missing '+command+'; see docs/ONBOARDING.md')
@@ -339,17 +234,10 @@ def main():
         env={**os.environ,'ACQ_EDIT_TEAM_BRAIN_DIR':str(brain)}
         stage('configuration',lambda:execute(['node','dist/cli.js','setup',a.action,a.agent]+(['--non-interactive'] if a.non_interactive else [])+(['--storage-root',str(a.storage_root)] if a.storage_root else []),env=env))
         stage('credentials',lambda:ensure_credentials(a.reenter_keys))
-        delivery = configure_delivery(state,state_file,stage,a.defer_delivery)
-        print(json.dumps(delivery,indent=2))
-        if a.action=='premiere':
-            print('Next: acq-edit --engine premiere onboard premiere-panel; open the ACQ Edit Agent panel in Premiere.')
-        if delivery.get('deferred'):
-            print('Local editing configured; delivery deferred by your choice. Full delivery setup remains pending.')
-        elif not delivery['ready']:
-            print('Full onboarding is DELIVERY PENDING. Your agent must finish the failed account/destination step using docs/ONBOARDING.md, then run acq-edit onboard delivery. Setup does not upload clips.')
-        print('Also run acq-edit onboard verify and acq-edit doctor before an editing test.')
-        execute(['node','dist/cli.js','doctor'])
-        if not delivery['ready'] and not delivery.get('deferred'): sys.exit(2)
+        stage('doctor',lambda:execute(['node','dist/cli.js','doctor']))
+        state.update(status='editing-configured',currentStep='doctor')
+        save(state_file,state)
+        print('FilmCraft configured. Run acq-edit onboard verify before an editing test.')
     finally: lock.unlink()
 
 if __name__=='__main__':

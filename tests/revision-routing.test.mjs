@@ -49,11 +49,11 @@ test('removed headline owner is never routed or suggested as a build stage',()=>
  assert(jobPrompt({id:'p',root:'/project',backend:'filmcraft'},{id:'j',kind:'build',request:'Make a clip'},'/packet').includes('Opening text headlines are not included'));
 });
 
-test('every background job explicitly forbids ambient and legacy Premiere bridges',()=>{
+test('FilmCraft job packets use Deepgram without other editor setup',()=>{
  for(const agent of ['codex','claude']){
-  const prompt=jobPrompt({id:'p',root:'/project',backend:'premiere',agent},{id:'j',kind:'build',request:'Add captions'},'/packet');
-  assert(prompt.includes('ACQ Edit Agent MCP'));
-  assert(prompt.includes('mcp__premiere_pro'));
-  assert(prompt.includes('no bridge fallback'));
+  const prompt=jobPrompt({id:'p',root:'/project',backend:'filmcraft',agent},{id:'j',kind:'build',request:'Add captions'},'/packet');
+  assert(prompt.includes('FilmCraft only'));
+  assert(prompt.includes('Deepgram'));
+  assert.doesNotMatch(prompt,/premiere|gemini|assemblyai|monday|frame\.io/i);
  }
 });

@@ -29,45 +29,21 @@ transcribe(
     audio_path,
     use_cache=False,
     profile="editorial_ingest",
-    prompt=neutral_source_description,
     keyterms=brand_vocabulary_loaded_by_path,
 )
 ```
 
-The editorial profile uses AssemblyAI Universal-3 Pro first with disfluencies and
-speaker labels enabled. Groq Whisper and local MLX Whisper are availability fallbacks,
-not equivalent evidence. Preserve the returned `engine`, `model`, `profile`, and
+Use Deepgram Nova-3 with speaker labels and fillers enabled. Preserve the returned `engine`, `model`, `profile`, and
 `evidence_status`. A `PARTIAL` transcript may support coverage and discovery, but
 consequential words, speaker identity, fillers, and precision selections require
 verification before assembly compilation.
 
-AssemblyAI word times locate speech; they are not frame-certified edit points and the
+Deepgram word times locate speech; they are not frame-certified edit points and the
 provider does not inspect picture. Hand the same stable source-word IDs, disfluencies,
 speaker turns, and source clock to `assembly-design`; it inspects selected performance
 and resolves frame boundaries against the actual media in one assembly pass.
 
-## Gemini delivery map (default, once per source)
-
-After the AssemblyAI transcript, run the listener pass once per source on the same
-played audio clock:
-
-```bash
-python3 scripts/delivery_map.py --words <raw_transcript.vN.json> --audio <played dialogue> \
-  --out <10_WORK/ingest/delivery_map.vN.json> --cache-dir <10_WORK/ingest/gemini-cache>
-```
-
-It sends ~10-minute chunks with their numbered transcript through the Gemini fallback
-chain (`gemini-4-argon`, then `gemini-3.8-flash`, then `gemini-3.1-pro-preview`; key:
-`~/.config/assembly-design/gemini-paid-key`) and keeps tags keyed to **word indices**:
-misheard, phantom or missing words, audible fillers, stumbles, swallowed words, emphasis,
-energy drops, crosstalk, laughs, noise. Gemini timestamps are never used to place a tag.
-Each misheard/phantom/missing tag gets a local-Whisper tiebreak vote recorded beside it;
-the vote is evidence for the editor-model, never an automatic transcript rewrite.
-Roughly $0.50–1 per source hour. Cached by audio + prompt, so reruns are free; one
-retry, then a chunk is `UNAVAILABLE` and the run still succeeds. The map is listener
-evidence: it selects nothing and approves nothing, and a missing or partial map never
-blocks assembly. These are listener notes, not qualified acceptance; see the controls
-record in `assembly-design/references/seam-audition.md` before treating any model as one.
+Use local playback and waveform evidence for delivery cues. Record any missing evidence.
 
 ## Extended ingest package (strict evidence mode)
 
@@ -128,7 +104,7 @@ alignment, VAD and a plausible sentence are different evidence. Names, numbers, 
 negation, corrections, offer identity and speaker attribution block affected claims when
 unresolved. Record `UNKNOWN`; never fabricate a listening receipt.
 
-AssemblyAI disfluencies materially improve the faithful word map, but no recognizer
+Deepgram disfluencies materially improve the faithful word map, but no recognizer
 guarantees every filler, restart or acoustic edge. Suspicious long word boxes, compressed
 phrases, zero-duration words, overlaps and unexplained gaps require source listening.
 

@@ -99,12 +99,12 @@ This technical readback is not an editorial audit. Never label the timeline appr
    primary dialogue source and let unrelated camera/source copies continue in the
    background. Use `footage-fetch` for downloads and `source-intel` for camera/audio
    inspection. Related cameras belong to one session.
-2. Use `long-form-ingest` for AssemblyAI-first transcript identity, speaker turns,
+2. Use `long-form-ingest` for Deepgram transcript identity, speaker turns,
    complete interaction indexing and correction evidence.
 3. Use [assembly-design](../assembly-design/SKILL.md) for complete-source discovery,
    moment classification, exact spoken construction, targeted performance inspection,
    source-frame resolution, camera/layout decisions, and source-linked native construction. It reads its retained
-   cutting playbook and owns any word/order repair. AssemblyAI locates words; shared
+   cutting playbook and owns any word/order repair. Deepgram locates words; shared
    waveform/paired-boundary code supports inspected decisions without editorial authority; a refused
    edge is provisional on the review timeline, not permission to shorten a clip.
 4. Follow [RUNBOOK.md](RUNBOOK.md) for native mechanics. Assembly-review mode stops
